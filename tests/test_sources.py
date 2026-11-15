@@ -64,7 +64,7 @@ def test_hf_revision_must_be_commit_sha():
 def test_named_filter_resolves_with_override():
     cfg = load_sources(CONFIG)
     pes2o = next(s for s in cfg.sources if s.id == "pes2o_v2")
-    assert pes2o.filter is not None and pes2o.filter.min_distinct == 2
+    assert pes2o.filter is not None and pes2o.filter.min_distinct == 3
     assert "distillation" in pes2o.filter.any_of
 
 

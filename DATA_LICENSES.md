@@ -10,7 +10,7 @@ LICENSE files; awaiting Niket's sign-off.** Nothing here is legal advice.
 | Source | Bucket | License | Attribution / notes |
 |---|---|---|---|
 | FineWeb-Edu `sample/10BT` (3 of 14 files) | web | ODC-By 1.0 | Penedo et al. (HuggingFaceFW), derived from CommonCrawl; CommonCrawl ToU apply |
-| peS2o v2 (full-text files 10–12 of 20) | science | ODC-By 1.0 | Soldaini & Lo (AI2), derived from S2ORC; keyword-filtered toward physical sciences |
+| peS2o v2 (full-text files 10–13 of 20) | science | ODC-By 1.0 | Soldaini & Lo (AI2), derived from S2ORC; keyword-filtered toward physical sciences |
 | Wikipedia `20231101.en` | cheme_reference | CC-BY-SA 3.0 / GFDL | Wikimedia; keyword-filtered to chemistry and engineering articles |
 | BIGPATENT, CPC section C | cheme_reference | CC-BY-4.0 | Sharma, Li & Wang (2019); underlying USPTO text is US public domain |
 | OpenWebMath (2 of 114 files) | math | ODC-By 1.0 | Paster et al.; CommonCrawl ToU apply |
