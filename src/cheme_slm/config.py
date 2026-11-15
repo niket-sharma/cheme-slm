@@ -7,6 +7,7 @@ required keys; unknown keys are an error so typos cannot silently fall back to a
 from __future__ import annotations
 
 import dataclasses
+import types
 from dataclasses import dataclass, fields, is_dataclass
 from pathlib import Path
 from typing import Any, get_args, get_origin, get_type_hints
@@ -161,6 +162,19 @@ class RunConfig:
 
 
 @dataclass(frozen=True)
+class OverfitConfig:
+    """Settings for `train.cli --mode overfit`: one fixed batch must reach `target_ce`."""
+
+    updates: int
+    target_ce: float
+    lr: float
+
+    def validate(self) -> None:
+        if self.updates <= 0 or self.target_ce <= 0 or self.lr <= 0:
+            raise ConfigError("overfit.updates, target_ce and lr must be positive")
+
+
+@dataclass(frozen=True)
 class Config:
     name: str
     model: ModelConfig
@@ -169,6 +183,7 @@ class Config:
     batch: BatchConfig
     data: DataConfig
     run: RunConfig
+    overfit: OverfitConfig | None = None
 
     def validate(self) -> None:
         self.model.validate()
@@ -177,6 +192,8 @@ class Config:
         self.batch.validate(self.model)
         self.data.validate()
         self.run.validate()
+        if self.overfit is not None:
+            self.overfit.validate()
 
 
 def _build(cls: type, raw: Any, path: str) -> Any:
@@ -202,6 +219,12 @@ def _build(cls: type, raw: Any, path: str) -> Any:
 
 def _coerce(hint: Any, value: Any, path: str) -> Any:
     origin = get_origin(hint)
+    if origin is types.UnionType:
+        args = [a for a in get_args(hint) if a is not type(None)]
+        if value is None:
+            return None
+        if len(args) == 1:
+            return _coerce(args[0], value, path)
     if is_dataclass(hint):
         return _build(hint, value, path)
     if origin is tuple:
@@ -213,9 +236,7 @@ def _coerce(hint: Any, value: Any, path: str) -> Any:
             raise ConfigError(f"{path}: expected a mapping")
         _, vt = get_args(hint)
         return {str(k): _coerce(vt, v, f"{path}.{k}") for k, v in value.items()}
-    if hint is int or hint == int | None:
-        if value is None and hint == int | None:
-            return None
+    if hint is int:
         if isinstance(value, bool) or not isinstance(value, int):
             raise ConfigError(f"{path}: expected an integer, got {value!r}")
         return value

@@ -49,3 +49,9 @@ run:
   eval_interval_tokens: 8_192
   log_interval_updates: 1
   budget: smoke
+
+# `--mode overfit`: one fixed batch, constant lr, must drive CE below target_ce.
+overfit:
+  updates: 300
+  target_ce: 0.05
+  lr: 3.0e-3
