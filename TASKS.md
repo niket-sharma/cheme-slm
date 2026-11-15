@@ -12,7 +12,7 @@ command exits zero. Update this file at the end of every session.
 | F2-01 | Decoder | build | todo | |
 | F2-02 | Trainer, loss, checkpoints | build | todo | |
 | F2-03 | Generation with KV cache | build | todo | |
-| F3-01 | Sources, licenses, bounded fetch | review | todo | start fetch early |
+| F3-01 | Sources, licenses, bounded fetch | review | done | 2026-11-15; smoke OK on 14 sources; full fetch launched; license sign-off pending |
 | F3-02 | Dedup, grouped split, contamination check | build | todo | |
 | F3-03 | Train and freeze the tokenizer | review | todo | |
 | F3-04 | Shards and loader | build | todo | |

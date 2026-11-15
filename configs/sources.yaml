@@ -1,0 +1,264 @@
+# Data sources for the ~3B-token pool (fast plan §3, F3-01; SPEC §4.2–4.3).
+# Every source: pinned revision, license reference, bucket, token target, byte bound.
+# "Unknown permission means excluded": only licenses in `allowed_licenses` may appear.
+# Token targets are approximate unique tokens; the fetch bounds by normalized UTF-8 bytes
+# using ~4 bytes/token (the real count comes from the frozen tokenizer in F3-04).
+version: 1
+raw_dir: data/raw
+cache_dir: data/hf_cache
+bytes_per_token_estimate: 4
+min_text_chars: 200      # shorter records are dropped at fetch time
+max_file_bytes_code: 1_000_000   # skip single source files larger than this
+
+buckets: [web, science, cheme_reference, code, math]
+
+allowed_licenses:
+  ODC-By-1.0: https://opendatacommons.org/licenses/by/1-0/
+  CC-BY-4.0: https://creativecommons.org/licenses/by/4.0/
+  CC-BY-SA-3.0: https://creativecommons.org/licenses/by-sa/3.0/
+  MIT: https://opensource.org/license/mit
+  BSD-3-Clause: https://opensource.org/license/bsd-3-clause
+
+# Shared keyword filter used to enrich chemistry / chemical engineering content.
+filters:
+  cheme_keywords:
+    type: keyword
+    min_distinct: 3
+    any_of:
+      - chemical engineering
+      - distillation
+      - reactor
+      - catalyst
+      - catalysis
+      - thermodynamic
+      - enthalpy
+      - entropy
+      - heat exchanger
+      - heat transfer
+      - mass transfer
+      - mole fraction
+      - molar
+      - stoichiometr
+      - viscosity
+      - reynolds number
+      - absorption
+      - adsorption
+      - crystallization
+      - polymer
+      - electrochem
+      - reaction kinetics
+      - rate constant
+      - equilibrium constant
+      - vapor pressure
+      - vapour pressure
+      - boiling point
+      - solvent
+      - pressure drop
+      - fluid flow
+      - compressor
+      - separation process
+      - membrane
+      - solubility
+      - raoult
+      - fugacity
+      - antoine equation
+      - gibbs free energy
+      - activity coefficient
+      - heat capacity
+      - combustion
+      - petrochemical
+      - refinery
+      - evaporator
+      - extraction
+      - mass balance
+      - energy balance
+      - unit operation
+      - process control
+      - kJ/mol
+      - mol/L
+      - oxidation
+      - titration
+      - molecule
+
+smoke:
+  max_records_per_source: 200
+  max_text_bytes_per_source: 2_000_000
+  out_dir: data/smoke
+
+sources:
+  - id: fineweb_edu_10bt
+    bucket: web
+    kind: hf_files
+    repo: HuggingFaceFW/fineweb-edu
+    revision: 87f09149ef4734204d70ed1d046ddc9ca3f2b8f9
+    files:
+      - sample/10BT/000_00000.parquet
+      - sample/10BT/001_00000.parquet
+      - sample/10BT/002_00000.parquet
+    format: parquet
+    text_field: text
+    id_field: id
+    license: ODC-By-1.0
+    license_note: "FineWeb-Edu dataset card: ODC-By v1.0; also subject to CommonCrawl terms of use."
+    token_target: 1_600_000_000
+    max_text_bytes: 6_800_000_000
+    filter: null
+
+  - id: pes2o_v2
+    bucket: science
+    kind: hf_files
+    repo: allenai/peS2o
+    revision: 636a503e44a3ca1b58e01fb61eab0825cd574de0
+    # Files 00010+ hold full-text papers (median ~24k chars); 00000–00009 are mostly abstracts.
+    files:
+      - data/v2/train-00010-of-00020.json.gz
+      - data/v2/train-00011-of-00020.json.gz
+      - data/v2/train-00012-of-00020.json.gz
+    format: jsonl_gz
+    text_field: text
+    id_field: id
+    license: ODC-By-1.0
+    license_note: "peS2o (S2ORC-derived) is released under ODC-By; attribution to Semantic Scholar / AI2."
+    token_target: 650_000_000
+    max_text_bytes: 2_800_000_000
+    filter: {use: cheme_keywords, min_distinct: 2}  # ~2 hits keeps physical-science papers; measured 57% of bytes at >=1 hit on full-text files
+
+  - id: wikipedia_en_20231101
+    bucket: cheme_reference
+    kind: hf_files
+    repo: wikimedia/wikipedia
+    revision: b04c8d1ceb2f5cd4588862100d08de323dccfbaa
+    files_glob: "20231101.en/train-*.parquet"
+    format: parquet
+    text_field: text
+    id_field: id
+    title_field: title
+    license: CC-BY-SA-3.0
+    license_note: "Wikipedia text: CC-BY-SA 3.0 (and GFDL). Share-alike applies to redistributed text; weights are not text. Attribution recorded here."
+    token_target: 200_000_000
+    max_text_bytes: 900_000_000
+    filter: {use: cheme_keywords, min_distinct: 3}
+
+  - id: big_patent_c
+    bucket: cheme_reference
+    kind: hf_files
+    repo: NortheasternUniversity/big_patent
+    revision: 2a5336492ddc4e21cebd3865fd2a7e8b070bfede
+    files_glob: "c/train-*.parquet"
+    format: parquet
+    text_field: description
+    id_field: null
+    license: CC-BY-4.0
+    license_note: "BIGPATENT (Sharma et al. 2019), CPC section C = Chemistry; Metallurgy. Underlying USPTO text is US public domain."
+    token_target: 120_000_000
+    max_text_bytes: 500_000_000
+    filter: null
+
+  - id: open_web_math
+    bucket: math
+    kind: hf_files
+    repo: open-web-math/open-web-math
+    revision: fde8ef8de2300f5e778f56261843dab89f230815
+    files:
+      - data/train-00000-of-00114-5a023365406cb9c4.parquet
+      - data/train-00001-of-00114-e32fc2813a15f61c.parquet
+    format: parquet
+    text_field: text
+    id_field: url
+    license: ODC-By-1.0
+    license_note: "OpenWebMath dataset card: ODC-By 1.0; also subject to CommonCrawl terms of use."
+    token_target: 320_000_000
+    max_text_bytes: 1_400_000_000
+    filter: null
+
+  # Code & numerics: permissively licensed scientific / ChemE libraries, source plus docs.
+  - id: code_rdkit
+    bucket: code
+    kind: git
+    repo: https://github.com/rdkit/rdkit
+    revision: Release_2026_09_2
+    license: BSD-3-Clause
+    token_target: 80_000_000
+    max_text_bytes: 350_000_000
+    include: ["*.py", "*.cpp", "*.h", "*.md", "*.rst", "*.txt", "*.ipynb"]
+    filter: null
+  - id: code_cantera
+    bucket: code
+    kind: git
+    repo: https://github.com/Cantera/cantera
+    revision: v3.2.0
+    license: BSD-3-Clause
+    token_target: 30_000_000
+    max_text_bytes: 150_000_000
+    include: ["*.py", "*.cpp", "*.h", "*.md", "*.rst", "*.txt", "*.yaml", "*.pyx"]
+    filter: null
+  - id: code_coolprop
+    bucket: code
+    kind: git
+    repo: https://github.com/CoolProp/CoolProp
+    revision: v8.0.0
+    license: MIT
+    token_target: 30_000_000
+    max_text_bytes: 150_000_000
+    include: ["*.py", "*.cpp", "*.h", "*.md", "*.rst", "*.txt"]
+    filter: null
+  - id: code_thermo
+    bucket: code
+    kind: git
+    repo: https://github.com/CalebBell/thermo
+    revision: v0.6.1
+    license: MIT
+    token_target: 20_000_000
+    max_text_bytes: 100_000_000
+    include: ["*.py", "*.md", "*.rst", "*.txt"]
+    filter: null
+  - id: code_chemicals
+    bucket: code
+    kind: git
+    repo: https://github.com/CalebBell/chemicals
+    revision: v1.5.2
+    license: MIT
+    token_target: 15_000_000
+    max_text_bytes: 80_000_000
+    include: ["*.py", "*.md", "*.rst", "*.txt"]
+    filter: null
+  - id: code_fluids
+    bucket: code
+    kind: git
+    repo: https://github.com/CalebBell/fluids
+    revision: v1.3.1
+    license: MIT
+    token_target: 10_000_000
+    max_text_bytes: 60_000_000
+    include: ["*.py", "*.md", "*.rst", "*.txt"]
+    filter: null
+  - id: code_ht
+    bucket: code
+    kind: git
+    repo: https://github.com/CalebBell/ht
+    revision: v1.2.0
+    license: MIT
+    token_target: 5_000_000
+    max_text_bytes: 40_000_000
+    include: ["*.py", "*.md", "*.rst", "*.txt"]
+    filter: null
+  - id: code_pyomo
+    bucket: code
+    kind: git
+    repo: https://github.com/Pyomo/pyomo
+    revision: 6.10.1
+    license: BSD-3-Clause
+    token_target: 40_000_000
+    max_text_bytes: 180_000_000
+    include: ["*.py", "*.md", "*.rst", "*.txt"]
+    filter: null
+  - id: code_idaes
+    bucket: code
+    kind: git
+    repo: https://github.com/IDAES/idaes-pse
+    revision: v1.0.1
+    license: BSD-3-Clause
+    token_target: 40_000_000
+    max_text_bytes: 180_000_000
+    include: ["*.py", "*.md", "*.rst", "*.txt"]
+    filter: null
