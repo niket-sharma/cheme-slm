@@ -1,0 +1,53 @@
+# ChemE-SLM-50M (T1). SPEC §2.2. Exact params with QK-norm: 50,608,128.
+name: t1_50m
+
+model:
+  vocab_size: 32768
+  d_model: 512
+  n_layers: 12
+  n_heads: 8
+  n_kv_heads: 2
+  head_dim: 64
+  ffn_hidden: 1408
+  max_seq_len: 2048
+  qk_norm: true
+  tie_embeddings: true
+  rope_theta: 10000.0
+  norm_eps: 1.0e-5
+  init_std: 0.02
+
+optim:
+  betas: [0.9, 0.95]
+  eps: 1.0e-8
+  weight_decay: 0.1
+  grad_clip: 1.0
+  z_loss_coef: 1.0e-4
+
+# Fast plan §3: warmup 50M (~3%), decay and phase-C reweight both start at 85%.
+# peak_lr is a candidate until F4-01's probe writes the chosen value here.
+schedule:
+  peak_lr: 2.5e-3
+  min_lr: 2.5e-4
+  warmup_tokens: 50_000_000
+  decay_start_tokens: 1_275_000_000
+  total_tokens: 1_500_000_000
+
+batch:
+  seq_len: 2048
+  tokens_per_update: 262_144
+  micro_batch_size: null   # set by F4-01 from measured memory
+
+data:
+  shards_dir: data/shards
+  tokenizer_dir: artifacts/tokenizer
+  # valid-token weights per bucket; phase C is a reweight, no instruction data (fast plan §3)
+  mixture:
+    ab: {web: 0.50, science: 0.20, cheme_reference: 0.10, code: 0.10, math: 0.10}
+    c:  {web: 0.30, science: 0.30, cheme_reference: 0.20, code: 0.15, math: 0.05}
+
+run:
+  seed: 1234
+  checkpoint_interval_minutes: 30
+  eval_interval_tokens: 100_000_000
+  log_interval_updates: 10
+  budget: t1

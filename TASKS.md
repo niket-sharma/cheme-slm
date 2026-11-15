@@ -1,0 +1,27 @@
+# Task status
+
+Cards are defined in `plan/fast-plan-cheme-slm.md` §5. A card is **done** only when its Done
+command exits zero. Update this file at the end of every session.
+
+| Card | Title | Kind | Status | Notes |
+|---|---|---|---|---|
+| F0-01 | Repo, configs and environment probe | build | done | 2026-11-15; torch 2.11.0+cu128, sm_120 probe green |
+| F1-01 | Benchmark schema, seed items and graders | review | todo | |
+| F1-02 | Minimal verifier and tools | build | todo | |
+| F1-03 | Grow the benchmark to 120+ | review | todo | human, parallel |
+| F2-01 | Decoder | build | todo | |
+| F2-02 | Trainer, loss, checkpoints | build | todo | |
+| F2-03 | Generation with KV cache | build | todo | |
+| F3-01 | Sources, licenses, bounded fetch | review | todo | start fetch early |
+| F3-02 | Dedup, grouped split, contamination check | build | todo | |
+| F3-03 | Train and freeze the tokenizer | review | todo | |
+| F3-04 | Shards and loader | build | todo | |
+| F4-01 | Throughput benchmark and LR probe | run | todo | |
+| F4-02 | T1 pretraining run → G-A | run | todo | |
+| F5-01 | SFT data and run | review | todo | |
+| F5-02 | Model bundle | build | todo | |
+| F6-01 | Retrieval, tools and the three modes | build | todo | |
+| F6-02 | CLI and local API | build | todo | |
+| F7-01 | Evaluation, comparison and release → G-B | review | todo | |
+| F8-01 | T2 run | run | todo | optional |
+| F8-02 | T2 SFT, bundle and re-evaluation | run | todo | optional |

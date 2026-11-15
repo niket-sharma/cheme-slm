@@ -1,0 +1,19 @@
+# Release gates (fast plan §2, F4-02, F7-01, F8-01). `release_gate.py` evaluates these.
+model:
+  - loss_finite_throughout
+  - heldout_ce_below_unigram
+  - per_bucket_val_ce_reported
+  - checkpoint_reloads_matching_logits
+  - reloaded_model_generates_via_own_tokenizer
+  - provenance_hashes_present
+
+assistant:
+  - demo_direct
+  - demo_grounded_with_real_citation
+  - demo_calculate_balance_residual_le_1e-9_relative
+  - demo_invalid_request_structured_error
+  - comparison_table_with_denominators
+
+scale:
+  - inherits: model
+  - t2_heldout_ce_below_t1_every_bucket

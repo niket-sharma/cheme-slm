@@ -1,0 +1,259 @@
+"""Typed, validated run configuration loaded from `configs/*.yaml`.
+
+Rules (AGENTS.md §3): every tunable value lives in YAML. Dataclass fields without defaults are
+required keys; unknown keys are an error so typos cannot silently fall back to a default.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from dataclasses import dataclass, fields, is_dataclass
+from pathlib import Path
+from typing import Any, get_args, get_origin, get_type_hints
+
+import yaml
+
+PHASES = ("ab", "c")
+
+
+class ConfigError(ValueError):
+    """Raised for a missing, unknown or inconsistent configuration value."""
+
+
+@dataclass(frozen=True)
+class ModelConfig:
+    vocab_size: int
+    d_model: int
+    n_layers: int
+    n_heads: int
+    n_kv_heads: int
+    head_dim: int
+    ffn_hidden: int
+    max_seq_len: int
+    qk_norm: bool
+    tie_embeddings: bool
+    rope_theta: float
+    norm_eps: float
+    init_std: float
+
+    def validate(self) -> None:
+        if self.d_model != self.n_heads * self.head_dim:
+            raise ConfigError(
+                f"d_model ({self.d_model}) must equal n_heads*head_dim "
+                f"({self.n_heads}*{self.head_dim})"
+            )
+        if self.n_heads % self.n_kv_heads != 0:
+            raise ConfigError(f"n_heads ({self.n_heads}) must be divisible by n_kv_heads")
+        if self.head_dim % 2 != 0:
+            raise ConfigError("head_dim must be even for RoPE")
+        for name in ("vocab_size", "d_model", "n_layers", "ffn_hidden", "max_seq_len"):
+            if getattr(self, name) <= 0:
+                raise ConfigError(f"{name} must be positive")
+        if self.vocab_size > 65536:
+            raise ConfigError("vocab_size must fit in uint16 shards (<= 65536)")
+
+    def param_count(self) -> int:
+        """Closed-form parameter count. F2-01 compares this with the instantiated model.
+
+        Per block: q/k/v/o projections (no biases), a gated SwiGLU FFN (three matrices), two
+        RMSNorm scales, and optional QK-norm scales of length head_dim shared across heads.
+        Plus tied (or untied) embeddings and a final RMSNorm.
+        """
+        d, hd = self.d_model, self.head_dim
+        attn = d * self.n_heads * hd + 2 * d * self.n_kv_heads * hd + self.n_heads * hd * d
+        ffn = 3 * d * self.ffn_hidden
+        norms = 2 * d
+        qk = 2 * hd if self.qk_norm else 0
+        per_block = attn + ffn + norms + qk
+        emb = self.vocab_size * d * (1 if self.tie_embeddings else 2)
+        return emb + self.n_layers * per_block + d
+
+
+@dataclass(frozen=True)
+class OptimConfig:
+    betas: tuple[float, float]
+    eps: float
+    weight_decay: float
+    grad_clip: float
+    z_loss_coef: float
+
+    def validate(self) -> None:
+        if len(self.betas) != 2 or not all(0.0 <= b < 1.0 for b in self.betas):
+            raise ConfigError("betas must be two values in [0, 1)")
+        if self.weight_decay < 0 or self.grad_clip <= 0 or self.z_loss_coef < 0:
+            raise ConfigError("weight_decay, z_loss_coef >= 0 and grad_clip > 0 required")
+
+
+@dataclass(frozen=True)
+class ScheduleConfig:
+    """LR schedule in consumed valid target tokens: warmup -> stable -> 1-sqrt decay.
+
+    `decay_start_tokens` is also where the data mixture switches to phase C.
+    """
+
+    peak_lr: float
+    min_lr: float
+    warmup_tokens: int
+    decay_start_tokens: int
+    total_tokens: int
+
+    def validate(self) -> None:
+        if not 0 < self.min_lr <= self.peak_lr:
+            raise ConfigError("need 0 < min_lr <= peak_lr")
+        if not 0 <= self.warmup_tokens <= self.decay_start_tokens <= self.total_tokens:
+            raise ConfigError("need 0 <= warmup_tokens <= decay_start_tokens <= total_tokens")
+        if self.total_tokens <= 0:
+            raise ConfigError("total_tokens must be positive")
+
+
+@dataclass(frozen=True)
+class BatchConfig:
+    seq_len: int
+    tokens_per_update: int
+    micro_batch_size: int | None  # None until F4-01 measures it
+
+    def validate(self, model: ModelConfig) -> None:
+        if self.seq_len > model.max_seq_len:
+            raise ConfigError("seq_len exceeds model.max_seq_len")
+        if self.tokens_per_update < self.seq_len:
+            raise ConfigError("tokens_per_update must be at least one sequence")
+        if self.micro_batch_size is not None and self.micro_batch_size <= 0:
+            raise ConfigError("micro_batch_size must be positive when set")
+
+
+@dataclass(frozen=True)
+class DataConfig:
+    shards_dir: str
+    tokenizer_dir: str
+    mixture: dict[str, dict[str, float]]  # phase -> bucket -> valid-token weight
+
+    def validate(self) -> None:
+        if set(self.mixture) != set(PHASES):
+            raise ConfigError(f"mixture must define exactly the phases {PHASES}")
+        buckets = None
+        for phase, weights in self.mixture.items():
+            if not weights:
+                raise ConfigError(f"phase {phase!r} has no buckets")
+            total = sum(weights.values())
+            if abs(total - 1.0) > 1e-6:
+                raise ConfigError(f"phase {phase!r} weights sum to {total}, not 1")
+            if any(w < 0 for w in weights.values()):
+                raise ConfigError(f"phase {phase!r} has a negative weight")
+            if buckets is None:
+                buckets = set(weights)
+            elif set(weights) != buckets:
+                raise ConfigError("all phases must list the same buckets (use 0 to disable)")
+
+
+@dataclass(frozen=True)
+class RunConfig:
+    seed: int
+    checkpoint_interval_minutes: float
+    eval_interval_tokens: int
+    log_interval_updates: int
+    budget: str  # key under `runs:` in configs/budget.yaml, or "smoke"
+
+    def validate(self) -> None:
+        if self.checkpoint_interval_minutes <= 0 or self.eval_interval_tokens <= 0:
+            raise ConfigError("checkpoint and eval intervals must be positive")
+        if self.log_interval_updates <= 0:
+            raise ConfigError("log_interval_updates must be positive")
+
+
+@dataclass(frozen=True)
+class Config:
+    name: str
+    model: ModelConfig
+    optim: OptimConfig
+    schedule: ScheduleConfig
+    batch: BatchConfig
+    data: DataConfig
+    run: RunConfig
+
+    def validate(self) -> None:
+        self.model.validate()
+        self.optim.validate()
+        self.schedule.validate()
+        self.batch.validate(self.model)
+        self.data.validate()
+        self.run.validate()
+
+
+def _build(cls: type, raw: Any, path: str) -> Any:
+    """Recursively build a dataclass from a mapping, rejecting unknown and missing keys."""
+    if not isinstance(raw, dict):
+        raise ConfigError(f"{path}: expected a mapping, got {type(raw).__name__}")
+    hints = get_type_hints(cls)
+    names = {f.name for f in fields(cls)}
+    unknown = set(raw) - names
+    if unknown:
+        raise ConfigError(f"{path}: unknown keys {sorted(unknown)}")
+    kwargs: dict[str, Any] = {}
+    for f in fields(cls):
+        key = f"{path}.{f.name}"
+        if f.name not in raw:
+            if f.default is not dataclasses.MISSING:
+                kwargs[f.name] = f.default
+                continue
+            raise ConfigError(f"{key}: missing required key")
+        kwargs[f.name] = _coerce(hints[f.name], raw[f.name], key)
+    return cls(**kwargs)
+
+
+def _coerce(hint: Any, value: Any, path: str) -> Any:
+    origin = get_origin(hint)
+    if is_dataclass(hint):
+        return _build(hint, value, path)
+    if origin is tuple:
+        if not isinstance(value, (list, tuple)):
+            raise ConfigError(f"{path}: expected a list")
+        return tuple(_coerce(get_args(hint)[0], v, path) for v in value)
+    if origin is dict:
+        if not isinstance(value, dict):
+            raise ConfigError(f"{path}: expected a mapping")
+        _, vt = get_args(hint)
+        return {str(k): _coerce(vt, v, f"{path}.{k}") for k, v in value.items()}
+    if hint is int or hint == int | None:
+        if value is None and hint == int | None:
+            return None
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ConfigError(f"{path}: expected an integer, got {value!r}")
+        return value
+    if hint is float:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ConfigError(f"{path}: expected a number, got {value!r}")
+        return float(value)
+    if hint is bool:
+        if not isinstance(value, bool):
+            raise ConfigError(f"{path}: expected a boolean, got {value!r}")
+        return value
+    if hint is str:
+        if not isinstance(value, str):
+            raise ConfigError(f"{path}: expected a string, got {value!r}")
+        return value
+    raise ConfigError(f"{path}: unsupported type {hint!r}")
+
+
+def load_yaml(path: str | Path) -> dict[str, Any]:
+    with open(path, encoding="utf-8") as fh:
+        data = yaml.safe_load(fh)
+    if not isinstance(data, dict):
+        raise ConfigError(f"{path}: top level must be a mapping")
+    return data
+
+
+def load_config(path: str | Path) -> Config:
+    """Load, build and validate a run config. Raises ConfigError on any problem."""
+    cfg = _build(Config, load_yaml(path), "config")
+    cfg.validate()
+    return cfg
+
+
+def load_model_config(path: str | Path) -> ModelConfig:
+    """Load only the `model:` section (for count_params and model-only tools)."""
+    raw = load_yaml(path)
+    if "model" not in raw:
+        raise ConfigError(f"{path}: no `model` section")
+    model = _build(ModelConfig, raw["model"], "config.model")
+    model.validate()
+    return model

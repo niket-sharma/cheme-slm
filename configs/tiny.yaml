@@ -1,0 +1,51 @@
+# Tiny config for unit tests, the overfit check and smoke runs. Runs on CPU in seconds.
+# Not a model anyone keeps. Vocabulary is synthetic; tests use random tokens.
+name: tiny
+
+model:
+  vocab_size: 512
+  d_model: 64
+  n_layers: 2
+  n_heads: 4
+  n_kv_heads: 2
+  head_dim: 16
+  ffn_hidden: 176
+  max_seq_len: 128
+  qk_norm: true
+  tie_embeddings: true
+  rope_theta: 10000.0
+  norm_eps: 1.0e-5
+  init_std: 0.02
+
+optim:
+  betas: [0.9, 0.95]
+  eps: 1.0e-8
+  weight_decay: 0.1
+  grad_clip: 1.0
+  z_loss_coef: 1.0e-4
+
+schedule:
+  peak_lr: 3.0e-3
+  min_lr: 3.0e-4
+  warmup_tokens: 2_048
+  decay_start_tokens: 16_384
+  total_tokens: 32_768
+
+batch:
+  seq_len: 64
+  tokens_per_update: 512
+  micro_batch_size: 4
+
+data:
+  shards_dir: data/shards_tiny
+  tokenizer_dir: artifacts/tokenizer_tiny
+  mixture:
+    ab: {web: 0.5, science: 0.2, cheme_reference: 0.1, code: 0.1, math: 0.1}
+    c:  {web: 0.3, science: 0.3, cheme_reference: 0.2, code: 0.15, math: 0.05}
+
+run:
+  seed: 0
+  checkpoint_interval_minutes: 1
+  eval_interval_tokens: 8_192
+  log_interval_updates: 1
+  budget: smoke

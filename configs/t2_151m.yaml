@@ -1,0 +1,51 @@
+# ChemE-SLM-151M (T2). SPEC §2.1. Exact params with QK-norm: 151,028,992.
+# Fast plan F8-01: ~5B consumed tokens; LR candidate 1.5e-3, confirm with a short probe.
+name: t2_151m
+
+model:
+  vocab_size: 32768
+  d_model: 768
+  n_layers: 20
+  n_heads: 12
+  n_kv_heads: 4
+  head_dim: 64
+  ffn_hidden: 2048
+  max_seq_len: 2048
+  qk_norm: true
+  tie_embeddings: true
+  rope_theta: 10000.0
+  norm_eps: 1.0e-5
+  init_std: 0.02
+
+optim:
+  betas: [0.9, 0.95]
+  eps: 1.0e-8
+  weight_decay: 0.1
+  grad_clip: 1.0
+  z_loss_coef: 1.0e-4
+
+schedule:
+  peak_lr: 1.5e-3
+  min_lr: 1.5e-4
+  warmup_tokens: 150_000_000
+  decay_start_tokens: 4_250_000_000
+  total_tokens: 5_000_000_000
+
+batch:
+  seq_len: 2048
+  tokens_per_update: 262_144
+  micro_batch_size: null
+
+data:
+  shards_dir: data/shards
+  tokenizer_dir: artifacts/tokenizer
+  mixture:
+    ab: {web: 0.50, science: 0.20, cheme_reference: 0.10, code: 0.10, math: 0.10}
+    c:  {web: 0.30, science: 0.30, cheme_reference: 0.20, code: 0.15, math: 0.05}
+
+run:
+  seed: 1234
+  checkpoint_interval_minutes: 30
+  eval_interval_tokens: 250_000_000
+  log_interval_updates: 10
+  budget: t2

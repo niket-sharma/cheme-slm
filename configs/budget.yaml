@@ -1,0 +1,11 @@
+# Run budgets (AGENTS.md §6). Any run beyond `smoke` must have an entry under `runs:` BEFORE it
+# starts; the trainer refuses a config whose `run.budget` key is missing here.
+smoke:
+  max_minutes: 15
+  max_tokens: 50_000_000
+  max_cost_usd: 0
+
+runs:
+  # name: {max_minutes, max_tokens, max_cost_usd, approved_on, note}
+  # t1:  {max_minutes: 1200, max_tokens: 1_600_000_000, max_cost_usd: 0, approved_on: "YYYY-MM-DD", note: "laptop"}
+  # t2:  filled in F8-01 after a live quote
