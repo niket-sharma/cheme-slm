@@ -9,7 +9,7 @@ command exits zero. Update this file at the end of every session.
 | F1-01 | Benchmark schema, seed items and graders | review | todo | |
 | F1-02 | Minimal verifier and tools | build | todo | |
 | F1-03 | Grow the benchmark to 120+ | review | todo | human, parallel |
-| F2-01 | Decoder | build | todo | |
+| F2-01 | Decoder | build | done | 2026-11-15; T1/T2 counts exact; T1 mb=4 fp32-logits peak 6.9 GiB → chunked CE needed |
 | F2-02 | Trainer, loss, checkpoints | build | todo | |
 | F2-03 | Generation with KV cache | build | todo | |
 | F3-01 | Sources, licenses, bounded fetch | review | done | 2026-11-15; smoke OK on 14 sources; full fetch launched; license sign-off pending |
