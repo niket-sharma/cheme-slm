@@ -11,6 +11,7 @@ dependencies = [
     "huggingface_hub>=0.30",
     "pyarrow>=17.0",
     "zstandard>=0.23",
+    "pint>=0.24",
 ]
 
 [project.optional-dependencies]
