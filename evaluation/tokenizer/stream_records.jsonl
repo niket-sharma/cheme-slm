@@ -1,0 +1,5 @@
+{"text": "Stream S3: T = 45 degC, P = 3.2 bar(a), F = 120 kmol/h, x_MeOH = 0.32, x_H2O = 0.68"}
+{"text": "{\"stream\": \"S7\", \"T_C\": 80.0, \"P_bar\": 1.5, \"flow_kmol_h\": 50.0, \"z\": {\"benzene\": 0.45, \"toluene\": 0.55}}"}
+{"text": "<stream id=\"R-101-out\" phase=\"V\"><T unit=\"K\">523.15</T><P unit=\"MPa\">2.0</P></stream>"}
+{"text": "FEED  |  F=1000 kg/h  |  w(EtOH)=0.10  |  T=20 °C  |  P=101.325 kPa"}
+{"text": "Stream 12 (vapor): 2.35e+03 kg/h; MW 28.97; Cp 1.006 kJ/kg-K; H = -1.245e+06 kJ/h"}

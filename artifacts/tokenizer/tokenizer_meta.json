@@ -1,0 +1,184 @@
+{
+  "config": "configs/tokenizer.yaml",
+  "config_sha256": "55c9c5befda6b20951ef4c5fd79d25279b6fe283e055643f2c8d1a0c85152636",
+  "min_frequency": 2,
+  "pretokenize_regex": "(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\\r\\n\\p{L}\\p{N}]?\\p{L}+|\\p{N}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
+  "sample": {
+    "bucket_weights": {
+      "cheme_reference": 0.12,
+      "code": 0.1,
+      "math": 0.1,
+      "science": 0.18,
+      "web": 0.5
+    },
+    "doc_id_sha256": "15269688c0919a882f867a81abb2bd642ada57ee192268a775201603de431688",
+    "max_doc_chars": 50000,
+    "per_source": {
+      "big_patent_c": {
+        "bucket": "cheme_reference",
+        "p": 0.10811280306079597,
+        "sampled_bytes": 38793966,
+        "sampled_docs": 1256,
+        "target_bytes": 52323579,
+        "train_bytes": 483972090
+      },
+      "code_cantera": {
+        "bucket": "code",
+        "p": 0.6694268623817918,
+        "sampled_bytes": 4683135,
+        "sampled_docs": 494,
+        "target_bytes": 5857163,
+        "train_bytes": 8749519
+      },
+      "code_chemicals": {
+        "bucket": "code",
+        "p": 0.6694268623817918,
+        "sampled_bytes": 1349278,
+        "sampled_docs": 105,
+        "target_bytes": 2245503,
+        "train_bytes": 3354367
+      },
+      "code_coolprop": {
+        "bucket": "code",
+        "p": 0.6694268623817918,
+        "sampled_bytes": 5208356,
+        "sampled_docs": 605,
+        "target_bytes": 6169192,
+        "train_bytes": 9215633
+      },
+      "code_fluids": {
+        "bucket": "code",
+        "p": 0.6694268623817917,
+        "sampled_bytes": 1691131,
+        "sampled_docs": 114,
+        "target_bytes": 2458417,
+        "train_bytes": 3672422
+      },
+      "code_ht": {
+        "bucket": "code",
+        "p": 0.6694268623817918,
+        "sampled_bytes": 646619,
+        "sampled_docs": 36,
+        "target_bytes": 802844,
+        "train_bytes": 1199302
+      },
+      "code_idaes": {
+        "bucket": "code",
+        "p": 0.6694268623817917,
+        "sampled_bytes": 1333078,
+        "sampled_docs": 214,
+        "target_bytes": 1493241,
+        "train_bytes": 2230627
+      },
+      "code_pyomo": {
+        "bucket": "code",
+        "p": 0.6694268623817917,
+        "sampled_bytes": 12750929,
+        "sampled_docs": 1640,
+        "target_bytes": 15209756,
+        "train_bytes": 22720565
+      },
+      "code_rdkit": {
+        "bucket": "code",
+        "p": 0.6694268623817917,
+        "sampled_bytes": 14885752,
+        "sampled_docs": 1766,
+        "target_bytes": 20624840,
+        "train_bytes": 30809699
+      },
+      "code_thermo": {
+        "bucket": "code",
+        "p": 0.6694268623817918,
+        "sampled_bytes": 2884069,
+        "sampled_docs": 131,
+        "target_bytes": 5139040,
+        "train_bytes": 7676776
+      },
+      "fineweb_edu_10bt": {
+        "bucket": "web",
+        "p": 0.04447454036591006,
+        "sampled_bytes": 285860745,
+        "sampled_docs": 62491,
+        "target_bytes": 300000000,
+        "train_bytes": 6745432275
+      },
+      "open_web_math": {
+        "bucket": "math",
+        "p": 0.07255027915418791,
+        "sampled_bytes": 51644211,
+        "sampled_docs": 7664,
+        "target_bytes": 60000000,
+        "train_bytes": 827012669
+      },
+      "pes2o_v2": {
+        "bucket": "science",
+        "p": 0.03885627704143012,
+        "sampled_bytes": 100648401,
+        "sampled_docs": 3247,
+        "target_bytes": 108000000,
+        "train_bytes": 2779473697
+      },
+      "wikipedia_en_20231101": {
+        "bucket": "cheme_reference",
+        "p": 0.10811280306079599,
+        "sampled_bytes": 17004772,
+        "sampled_docs": 1310,
+        "target_bytes": 19676420,
+        "train_bytes": 181998988
+      }
+    },
+    "sampled_bytes": 539384442,
+    "seed": 20261213
+  },
+  "special_tokens": [
+    "<|endoftext|>",
+    "<|pad|>",
+    "<|eq|>",
+    "<|/eq|>",
+    "<|table|>",
+    "<|/table|>",
+    "<|unit|>",
+    "<|/unit|>",
+    "<|im_start|>",
+    "<|im_end|>",
+    "<|tool_call|>",
+    "<|/tool_call|>",
+    "<|tool_result|>",
+    "<|/tool_result|>",
+    "<|reserved_0|>",
+    "<|reserved_1|>",
+    "<|reserved_2|>",
+    "<|reserved_3|>",
+    "<|reserved_4|>",
+    "<|reserved_5|>",
+    "<|reserved_6|>",
+    "<|reserved_7|>",
+    "<|reserved_8|>",
+    "<|reserved_9|>",
+    "<|reserved_10|>",
+    "<|reserved_11|>",
+    "<|reserved_12|>",
+    "<|reserved_13|>",
+    "<|reserved_14|>",
+    "<|reserved_15|>",
+    "<|reserved_16|>",
+    "<|reserved_17|>",
+    "<|reserved_18|>",
+    "<|reserved_19|>",
+    "<|reserved_20|>",
+    "<|reserved_21|>",
+    "<|reserved_22|>",
+    "<|reserved_23|>",
+    "<|reserved_24|>",
+    "<|reserved_25|>",
+    "<|reserved_26|>",
+    "<|reserved_27|>",
+    "<|reserved_28|>",
+    "<|reserved_29|>",
+    "<|reserved_30|>",
+    "<|reserved_31|>"
+  ],
+  "tokenizers_version": "0.23.3",
+  "train_seconds": 48,
+  "vocab_size": 32768
+}

@@ -8,8 +8,9 @@ __pycache__/
 # Large or regenerable artifacts (never commit data, runs or weights)
 /data/
 /runs/
-/artifacts/
+/artifacts/*
 !/artifacts/.gitkeep
+!/artifacts/tokenizer/
 # Local
 .env
 *.log

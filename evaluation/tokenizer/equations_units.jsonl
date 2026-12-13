@@ -1,0 +1,20 @@
+{"text": "ΔH°rxn = −285.8 kJ/mol at 298.15 K"}
+{"text": "Re = ρvD/μ = (998 kg/m³)(2.1 m/s)(0.05 m)/(1.0×10⁻³ Pa·s) ≈ 1.05×10⁵"}
+{"text": "Q = U·A·ΔT_lm = 500 W/(m²·K) × 10 m² × 40 K = 200 kW"}
+{"text": "PV = nRT, R = 8.314 J/(mol·K) = 0.08206 L·atm/(mol·K)"}
+{"text": "k = A·exp(−Ea/RT), Ea = 50 kJ/mol, A = 1.2e8 s^-1"}
+{"text": "ln(P_sat/kPa) = 16.3872 − 3885.70/(T/K − 42.98)"}
+{"text": "x_A + x_B = 1; y_i·P = x_i·γ_i·P_i^sat"}
+{"text": "NPSH_a = (P_s − P_v)/(ρg) + z_s − h_f"}
+{"text": "−r_A = k·C_A^2, τ = V/v₀ = 12.5 min"}
+{"text": "dC_A/dt = −k C_A  ⇒  C_A(t) = C_A0 e^{−kt}"}
+{"text": "$\\frac{\\partial T}{\\partial t} = \\alpha \\nabla^2 T$"}
+{"text": "CH₄ + 2 O₂ → CO₂ + 2 H₂O;  N₂ + 3H₂ ⇌ 2NH₃"}
+{"text": "η = 0.89 mPa·s at 25 °C; ν = μ/ρ = 8.9×10⁻⁷ m²/s"}
+{"text": "ΔG° = −RT ln K; K_eq = 4.4 × 10^−3 at 700 °C"}
+{"text": "Cp(T) = a + bT + cT² + dT⁻², with T in K and Cp in J·mol⁻¹·K⁻¹"}
+{"text": "LMTD = (ΔT₁ − ΔT₂)/ln(ΔT₁/ΔT₂) = (80 − 60)/ln(4/3) = 69.52 K"}
+{"text": "1 psi = 6.894757 kPa; 14.696 psia = 0 psig; 1 bar(g) ≈ 2.01325 bar(a)"}
+{"text": "w/w 20 % NaOH; 1.5 mol·L⁻¹; 250 ppm(v) H₂S; 0.3 ‰ salinity"}
+{"text": "Å = 10⁻¹⁰ m; µm; Ω·cm; ℃ vs K; °F; °R"}
+{"text": "f = 0.316 Re^(-1/4)  (Blasius, 4×10³ < Re < 10⁵)"}

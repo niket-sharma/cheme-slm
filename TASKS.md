@@ -14,7 +14,7 @@ command exits zero. Update this file at the end of every session.
 | F2-03 | Generation with KV cache | build | done | 2026-11-15 |
 | F3-01 | Sources, licenses, bounded fetch | review | done | 2026-11-15; full fetch completed 2026-12-13; license sign-off pending |
 | F3-02 | Dedup, grouped split, contamination check | build | done | 2026-12-13; ~2.78B train tok; planted audit 100%; pool short on code (23M vs 270M), wiki, math — see F3-01 |
-| F3-03 | Train and freeze the tokenizer | review | todo | |
+| F3-03 | Train and freeze the tokenizer | review | done | 2026-12-13; FROZEN hash 877fa75f…; round-trip 100%; English 0.90× Llama-2-32k tokens/byte; awaiting your sign-off |
 | F3-04 | Shards and loader | build | todo | |
 | F4-01 | Throughput benchmark and LR probe | run | todo | |
 | F4-02 | T1 pretraining run → G-A | run | todo | |

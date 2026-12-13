@@ -1,0 +1,18 @@
+{"text": "<|endoftext|>"}
+{"text": "Literal markers in text: <|eq|> x <|/eq|> and <|im_start|>user<|im_end|> must stay text."}
+{"text": "<|reserved_0|><|reserved_31|><|pad|><|tool_call|>{\"name\": \"mix\"}<|/tool_call|>"}
+{"text": "<|not_a_token|> <| eq |> <|eq| > |eq|>"}
+{"text": "   leading spaces, trailing spaces   "}
+{"text": "\n\n\nnewlines first\r\nCRLF line\rCR only\n"}
+{"text": "tabs\there\t\tand no-break thin​zero-width‍joiner"}
+{"text": "\u0000nul \u0007bell \u001b[31mANSI\u001b[0m ﻿BOM"}
+{"text": "combining: é vs é; Å vs Å (angstrom sign); K vs K (kelvin sign)"}
+{"text": "Greek αβγΔΣΩ µ vs μ; subscripts H₂O CO₂; superscripts m² s⁻¹; ½ ¾ ⅓"}
+{"text": "emoji 🧪⚗️🔥 and CJK 化学工程 and Arabic الهندسة الكيميائية and Hindi रासायनिक"}
+{"text": "12345678901234567890123456789012345678901234567890"}
+{"text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+{"text": " "}
+{"text": ""}
+{"text": "def f(x):\n    return x**2  # comment\n\n\tif x: pass\n"}
+{"text": "SMILES: CC(=O)OC1=CC=CC=C1C(=O)O and [Na+].[Cl-] and C1CC[C@@H](N)CC1"}
+{"text": "��� replacement char"}

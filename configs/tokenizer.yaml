@@ -1,0 +1,44 @@
+# Tokenizer training and evaluation (fast plan §3, F3-03; SPEC §3). This tokenizer is FROZEN
+# after F3-03 and shared by T1 and T2: retraining it invalidates every shard and checkpoint.
+version: 1
+out_dir: artifacts/tokenizer
+split_dir: data/split            # F3-02 output; only train.jsonl.zst files feed training
+audit: reports/data_audit.json   # per-source train bytes, used to size the sample
+
+vocab_size: 32768                # includes the 256 byte symbols and contracts.SPECIAL_TOKENS
+min_frequency: 2
+# GPT-4-style split with every digit isolated (per-digit numbers, SPEC §2.3a).
+pretokenize_regex: >-
+  (?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+
+
+sample:
+  total_bytes: 600_000_000       # training text for BPE, drawn from the train split only
+  seed: 20261213
+  max_doc_chars: 50_000          # long papers are truncated so they cannot dominate the sample
+  # Starting mixture (fast plan §3): 50% web, 30% science + ChemE reference, 10% code, 10% math.
+  bucket_weights:
+    web: 0.50
+    science: 0.18
+    cheme_reference: 0.12
+    code: 0.10
+    math: 0.10
+
+evaluate:
+  heldout_bytes_per_source: 2_000_000   # validation text per source for round-trip and compression
+  fixtures_dir: evaluation/tokenizer    # hand-written equations, units, tables, records, edge cases
+  english_review_ratio: 1.10            # flag (not fail) if English tokens/byte > 1.10x the 32k reference
+  references:
+    - name: llama2-32k (TinyLlama v1.1)
+      repo: TinyLlama/TinyLlama_v1.1
+      revision: ff3c701f2424c7625fdefb9dd470f45ef18b02d6
+      file: tokenizer.json
+      fair: true                        # same vocabulary size: the fair reference (SPEC §3.3)
+    - name: gpt2-50k
+      repo: openai-community/gpt2
+      revision: 607a30d783dfa663caf39e06633721c8d4cfcd7e
+      file: tokenizer.json
+      fair: false
+
+# Set when the tokenizer was frozen (F3-03, 2026-12-13). tests/test_tokenizer.py checks that
+# artifacts/tokenizer still hashes to this value; shard manifests record it too.
+frozen_hash: 877fa75fecd8afc122aac1a8ffa8dc6b502c540b6b44a355fd316105192609b0
