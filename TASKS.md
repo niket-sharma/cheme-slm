@@ -12,8 +12,8 @@ command exits zero. Update this file at the end of every session.
 | F2-01 | Decoder | build | done | 2026-11-15; T1/T2 counts exact; T1 mb=4 fp32-logits peak 6.9 GiB → chunked CE needed |
 | F2-02 | Trainer, loss, checkpoints | build | done | 2026-11-15; chunked CE (checkpointed) parity-tested; resume exact on CPU; overfit 6.2→0.002 |
 | F2-03 | Generation with KV cache | build | done | 2026-11-15 |
-| F3-01 | Sources, licenses, bounded fetch | review | done | 2026-11-15; smoke OK on 14 sources; full fetch launched; license sign-off pending |
-| F3-02 | Dedup, grouped split, contamination check | build | todo | |
+| F3-01 | Sources, licenses, bounded fetch | review | done | 2026-11-15; full fetch completed 2026-12-13; license sign-off pending |
+| F3-02 | Dedup, grouped split, contamination check | build | done | 2026-12-13; ~2.78B train tok; planted audit 100%; pool short on code (23M vs 270M), wiki, math — see F3-01 |
 | F3-03 | Train and freeze the tokenizer | review | todo | |
 | F3-04 | Shards and loader | build | todo | |
 | F4-01 | Throughput benchmark and LR probe | run | todo | |

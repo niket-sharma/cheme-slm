@@ -85,6 +85,29 @@ smoke:
   max_text_bytes_per_source: 2_000_000
   out_dir: data/smoke
 
+# Dedup, grouped split and contamination check (F3-02). Read by cheme_slm.data.split only.
+split:
+  out_dir: data/split
+  val_tokens_per_bucket: 5_000_000   # ~5M validation tokens per bucket (fast plan F3-02)
+  max_val_fraction: 0.1              # cap so a small bucket keeps >= 90% for training
+  salt: cheme-slm-split-v1           # changing this reshuffles every group: never change it after F3-03
+  # Documents sharing a group key always land in the same split.
+  #   doc: the record id (one document per group)
+  #   url_domain: host of the URL embedded in the record id
+  #   path_prefix: repository plus first directory of the file path
+  group_by:
+    default: doc
+    open_web_math: url_domain
+    "code_*": path_prefix
+  decontaminate:
+    suite: evaluation/cheme
+    min_pattern_chars: 40            # shorter strings (e.g. "40 kg/h") would match unrelated text
+  audit:
+    seed: 20261213
+    planted_duplicates: 50           # case/whitespace variants of real kept documents
+    planted_contaminated: 25         # real documents with a benchmark question spliced in
+    planted_clean: 25                # novel documents that must be kept (negative control)
+
 sources:
   - id: fineweb_edu_10bt
     bucket: web

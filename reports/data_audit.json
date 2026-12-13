@@ -1,0 +1,312 @@
+{
+  "benchmark_patterns": 44,
+  "buckets": {
+    "cheme_reference": {
+      "kept_bytes": 687968490,
+      "train_bytes": 665971078,
+      "train_tokens_est": 166492770,
+      "val_bytes": 21997412,
+      "val_fraction": 0.029071098881287425,
+      "val_tokens_est": 5499353
+    },
+    "code": {
+      "kept_bytes": 90970366,
+      "train_bytes": 89628910,
+      "train_tokens_est": 22407228,
+      "val_bytes": 1341456,
+      "val_fraction": 0.1,
+      "val_tokens_est": 335364
+    },
+    "math": {
+      "kept_bytes": 847218063,
+      "train_bytes": 827012669,
+      "train_tokens_est": 206753167,
+      "val_bytes": 20205394,
+      "val_fraction": 0.023606673268013172,
+      "val_tokens_est": 5051348
+    },
+    "science": {
+      "kept_bytes": 2799563575,
+      "train_bytes": 2779473697,
+      "train_tokens_est": 694868424,
+      "val_bytes": 20089878,
+      "val_fraction": 0.007143970645496057,
+      "val_tokens_est": 5022470
+    },
+    "web": {
+      "kept_bytes": 6766000735,
+      "train_bytes": 6745432275,
+      "train_tokens_est": 1686358069,
+      "val_bytes": 20568460,
+      "val_fraction": 0.0029559559307378645,
+      "val_tokens_est": 5142115
+    }
+  },
+  "bytes_per_token_estimate": 4.0,
+  "config": "configs/sources.yaml",
+  "failures": [],
+  "leakage": {
+    "docs_in_both": 0,
+    "groups_in_both": 0
+  },
+  "ok": true,
+  "planted": {
+    "clean": {
+      "kept": 25,
+      "planted": 25
+    },
+    "contaminated": {
+      "caught": 25,
+      "planted": 25
+    },
+    "duplicates": {
+      "caught": 50,
+      "planted": 50
+    }
+  },
+  "salt": "cheme-slm-split-v1",
+  "sources": {
+    "big_patent_c": {
+      "contaminated": 0,
+      "docs_in": 12385,
+      "duplicates": 0,
+      "empty": 0,
+      "files": [
+        "train-00000-of-00010.jsonl.zst",
+        "train-00001-of-00010.jsonl.zst"
+      ],
+      "skipped_incomplete": [],
+      "train_bytes": 483972090,
+      "train_docs": 11982,
+      "val_bytes": 16053585,
+      "val_docs": 403
+    },
+    "code_cantera": {
+      "contaminated": 0,
+      "docs_in": 976,
+      "duplicates": 0,
+      "empty": 0,
+      "files": [
+        "repo.jsonl.zst"
+      ],
+      "skipped_incomplete": [],
+      "train_bytes": 8749519,
+      "train_docs": 741,
+      "val_bytes": 1204608,
+      "val_docs": 235
+    },
+    "code_chemicals": {
+      "contaminated": 0,
+      "docs_in": 154,
+      "duplicates": 0,
+      "empty": 0,
+      "files": [
+        "repo.jsonl.zst"
+      ],
+      "skipped_incomplete": [],
+      "train_bytes": 3354367,
+      "train_docs": 153,
+      "val_bytes": 155,
+      "val_docs": 1
+    },
+    "code_coolprop": {
+      "contaminated": 0,
+      "docs_in": 896,
+      "duplicates": 0,
+      "empty": 0,
+      "files": [
+        "repo.jsonl.zst"
+      ],
+      "skipped_incomplete": [],
+      "train_bytes": 9215633,
+      "train_docs": 895,
+      "val_bytes": 2616,
+      "val_docs": 1
+    },
+    "code_fluids": {
+      "contaminated": 0,
+      "docs_in": 170,
+      "duplicates": 0,
+      "empty": 0,
+      "files": [
+        "repo.jsonl.zst"
+      ],
+      "skipped_incomplete": [],
+      "train_bytes": 3672422,
+      "train_docs": 164,
+      "val_bytes": 10542,
+      "val_docs": 6
+    },
+    "code_ht": {
+      "contaminated": 0,
+      "docs_in": 85,
+      "duplicates": 0,
+      "empty": 0,
+      "files": [
+        "repo.jsonl.zst"
+      ],
+      "skipped_incomplete": [],
+      "train_bytes": 1199302,
+      "train_docs": 53,
+      "val_bytes": 46907,
+      "val_docs": 32
+    },
+    "code_idaes": {
+      "contaminated": 0,
+      "docs_in": 332,
+      "duplicates": 0,
+      "empty": 0,
+      "files": [
+        "repo.jsonl.zst"
+      ],
+      "skipped_incomplete": [],
+      "train_bytes": 2230627,
+      "train_docs": 332,
+      "val_bytes": 0,
+      "val_docs": 0
+    },
+    "code_pyomo": {
+      "contaminated": 0,
+      "docs_in": 2456,
+      "duplicates": 0,
+      "empty": 0,
+      "files": [
+        "repo.jsonl.zst"
+      ],
+      "skipped_incomplete": [],
+      "train_bytes": 22720565,
+      "train_docs": 2455,
+      "val_bytes": 16956,
+      "val_docs": 1
+    },
+    "code_rdkit": {
+      "contaminated": 0,
+      "docs_in": 2646,
+      "duplicates": 0,
+      "empty": 0,
+      "files": [
+        "repo.jsonl.zst"
+      ],
+      "skipped_incomplete": [],
+      "train_bytes": 30809699,
+      "train_docs": 2644,
+      "val_bytes": 3938,
+      "val_docs": 2
+    },
+    "code_thermo": {
+      "contaminated": 0,
+      "docs_in": 220,
+      "duplicates": 0,
+      "empty": 0,
+      "files": [
+        "repo.jsonl.zst"
+      ],
+      "skipped_incomplete": [],
+      "train_bytes": 7676776,
+      "train_docs": 209,
+      "val_bytes": 55734,
+      "val_docs": 11
+    },
+    "fineweb_edu_10bt": {
+      "contaminated": 0,
+      "docs_in": 1425684,
+      "duplicates": 7423,
+      "empty": 0,
+      "files": [
+        "000_00000.jsonl.zst",
+        "001_00000.jsonl.zst"
+      ],
+      "skipped_incomplete": [],
+      "train_bytes": 6745432275,
+      "train_docs": 1414093,
+      "val_bytes": 20568460,
+      "val_docs": 4168
+    },
+    "open_web_math": {
+      "contaminated": 0,
+      "docs_in": 109325,
+      "duplicates": 0,
+      "empty": 0,
+      "files": [
+        "train-00000-of-00114-5a023365406cb9c4.jsonl.zst",
+        "train-00001-of-00114-e32fc2813a15f61c.jsonl.zst"
+      ],
+      "skipped_incomplete": [],
+      "train_bytes": 827012669,
+      "train_docs": 107048,
+      "val_bytes": 20205394,
+      "val_docs": 2277
+    },
+    "pes2o_v2": {
+      "contaminated": 0,
+      "docs_in": 82901,
+      "duplicates": 12,
+      "empty": 0,
+      "files": [
+        "train-00010-of-00020.jsonl.zst"
+      ],
+      "skipped_incomplete": [],
+      "train_bytes": 2779473697,
+      "train_docs": 82295,
+      "val_bytes": 20089878,
+      "val_docs": 594
+    },
+    "wikipedia_en_20231101": {
+      "contaminated": 0,
+      "docs_in": 13014,
+      "duplicates": 0,
+      "empty": 0,
+      "files": [
+        "train-00000-of-00041.jsonl.zst",
+        "train-00001-of-00041.jsonl.zst",
+        "train-00002-of-00041.jsonl.zst",
+        "train-00003-of-00041.jsonl.zst",
+        "train-00004-of-00041.jsonl.zst",
+        "train-00005-of-00041.jsonl.zst",
+        "train-00006-of-00041.jsonl.zst",
+        "train-00007-of-00041.jsonl.zst",
+        "train-00008-of-00041.jsonl.zst",
+        "train-00009-of-00041.jsonl.zst",
+        "train-00010-of-00041.jsonl.zst",
+        "train-00011-of-00041.jsonl.zst",
+        "train-00012-of-00041.jsonl.zst",
+        "train-00013-of-00041.jsonl.zst",
+        "train-00014-of-00041.jsonl.zst",
+        "train-00015-of-00041.jsonl.zst",
+        "train-00016-of-00041.jsonl.zst",
+        "train-00017-of-00041.jsonl.zst",
+        "train-00018-of-00041.jsonl.zst",
+        "train-00019-of-00041.jsonl.zst",
+        "train-00020-of-00041.jsonl.zst",
+        "train-00021-of-00041.jsonl.zst",
+        "train-00022-of-00041.jsonl.zst",
+        "train-00023-of-00041.jsonl.zst",
+        "train-00024-of-00041.jsonl.zst",
+        "train-00025-of-00041.jsonl.zst",
+        "train-00026-of-00041.jsonl.zst",
+        "train-00027-of-00041.jsonl.zst",
+        "train-00028-of-00041.jsonl.zst",
+        "train-00029-of-00041.jsonl.zst",
+        "train-00030-of-00041.jsonl.zst",
+        "train-00031-of-00041.jsonl.zst",
+        "train-00032-of-00041.jsonl.zst",
+        "train-00033-of-00041.jsonl.zst",
+        "train-00034-of-00041.jsonl.zst",
+        "train-00035-of-00041.jsonl.zst",
+        "train-00036-of-00041.jsonl.zst",
+        "train-00037-of-00041.jsonl.zst",
+        "train-00038-of-00041.jsonl.zst",
+        "train-00039-of-00041.jsonl.zst",
+        "train-00040-of-00041.jsonl.zst"
+      ],
+      "skipped_incomplete": [],
+      "train_bytes": 181998988,
+      "train_docs": 12594,
+      "val_bytes": 5943827,
+      "val_docs": 420
+    }
+  },
+  "suite": "evaluation/cheme",
+  "val_tokens_per_bucket_target": 5000000,
+  "warnings": []
+}
