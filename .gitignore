@@ -6,10 +6,10 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 # Large or regenerable artifacts (never commit data, runs or weights)
-data/
-runs/
-artifacts/
-!artifacts/.gitkeep
+/data/
+/runs/
+/artifacts/
+!/artifacts/.gitkeep
 # Local
 .env
 *.log
