@@ -309,9 +309,7 @@ def run(config_path: Path, audit_path: Path) -> dict[str, Any]:
         mid = len(text) // 2
         spliced = f"{text[:mid]} {q} {text[mid:]}"
         planted["contaminated"]["planted"] += 1
-        planted["contaminated"]["caught"] += (
-            decide(spliced, f"planted/con/{i}") == "contaminated"
-        )
+        planted["contaminated"]["caught"] += decide(spliced, f"planted/con/{i}") == "contaminated"
     for i in range(sc.planted_clean):
         words = " ".join(f"zq{rng.getrandbits(48):x}" for _ in range(40))
         planted["clean"]["planted"] += 1

@@ -85,7 +85,9 @@ def iter_snapshot(path: str | Path) -> Iterator[Record]:
 # --- record iterators ----------------------------------------------------------------------------
 
 
-def iter_parquet(fobj: IO[bytes] | str | Path, src: Source, batch_size: int = 1024) -> Iterator[Record]:
+def iter_parquet(
+    fobj: IO[bytes] | str | Path, src: Source, batch_size: int = 1024
+) -> Iterator[Record]:
     import pyarrow.parquet as pq
 
     cols = [c for c in (src.text_field, src.id_field, src.title_field) if c]
@@ -151,7 +153,13 @@ def to_record(raw: Record, src: Source, file_label: str, min_chars: int) -> Reco
     meta: dict[str, Any] = {"file": file_label, "row": raw.get("row")}
     if title:
         meta["title"] = title
-    return {"id": f"{src.id}/{rid}", "source": src.id, "bucket": src.bucket, "text": text, "meta": meta}
+    return {
+        "id": f"{src.id}/{rid}",
+        "source": src.id,
+        "bucket": src.bucket,
+        "text": text,
+        "meta": meta,
+    }
 
 
 def write_records(
@@ -200,7 +208,9 @@ def _ipynb_text(raw: bytes) -> str | None:
         return None
 
 
-def iter_repo_files(root: Path, include: tuple[str, ...], max_file_bytes: int, repo_label: str) -> Iterator[Record]:
+def iter_repo_files(
+    root: Path, include: tuple[str, ...], max_file_bytes: int, repo_label: str
+) -> Iterator[Record]:
     for p in sorted(root.rglob("*")):
         if not p.is_file() or ".git" in p.parts:
             continue
@@ -301,7 +311,9 @@ class SourceProgress:
 
 
 def file_stem(filename: str) -> str:
-    return Path(filename).name.replace(".parquet", "").replace(".json.gz", "").replace(".jsonl.gz", "")
+    return (
+        Path(filename).name.replace(".parquet", "").replace(".json.gz", "").replace(".jsonl.gz", "")
+    )
 
 
 def fetch_source_full(src: Source, cfg: SourcesConfig) -> SourceProgress:
@@ -345,8 +357,12 @@ def fetch_source_full(src: Source, cfg: SourcesConfig) -> SourceProgress:
         local = download_file(src, filename, cache)
         log(f"[{src.id}] processing {filename}")
         marker = write_records(
-            iter_records(local, src), src, out, file_stem(filename),
-            min_chars=cfg.min_text_chars, byte_budget=remaining,
+            iter_records(local, src),
+            src,
+            out,
+            file_stem(filename),
+            min_chars=cfg.min_text_chars,
+            byte_budget=remaining,
         )
         prog.text_bytes += marker["text_bytes"]
         prog.records += marker["records"]
@@ -363,12 +379,19 @@ def fetch_source_smoke(src: Source, cfg: SourcesConfig) -> dict[str, Any]:
     out_dir = Path(cfg.smoke.out_dir) / src.id
     if src.kind == "git":
         ok = git_ref_resolves(src)
-        return {"source": src.id, "ok": ok, "detail": f"git ref {src.revision} " + ("resolves" if ok else "MISSING")}
+        return {
+            "source": src.id,
+            "ok": ok,
+            "detail": f"git ref {src.revision} " + ("resolves" if ok else "MISSING"),
+        }
     filename = resolve_files(src)[0]
     out = out_dir / (file_stem(filename) + ".jsonl.zst")
     with open_remote(src, filename) as fobj:
         marker = write_records(
-            iter_records(fobj, src), src, out, file_stem(filename),
+            iter_records(fobj, src),
+            src,
+            out,
+            file_stem(filename),
             min_chars=cfg.min_text_chars,
             byte_budget=cfg.smoke.max_text_bytes_per_source,
             max_records=cfg.smoke.max_records_per_source,
@@ -377,14 +400,21 @@ def fetch_source_smoke(src: Source, cfg: SourcesConfig) -> dict[str, Any]:
     return {
         "source": src.id,
         "ok": ok,
-        "detail": f"{filename}: kept {marker['records']}/{marker['seen']} records, {marker['text_bytes'] / 1e3:.0f} kB",
+        "detail": (
+            f"{filename}: kept {marker['records']}/{marker['seen']} records, "
+            f"{marker['text_bytes'] / 1e3:.0f} kB"
+        ),
     }
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("--config", required=True)
-    ap.add_argument("--smoke", action="store_true", help="bounded sample per source, no full downloads")
+    ap.add_argument(
+        "--smoke", action="store_true", help="bounded sample per source, no full downloads"
+    )
     ap.add_argument("--only", default="", help="comma-separated source ids")
     args = ap.parse_args(argv)
     cfg = load_sources(args.config)

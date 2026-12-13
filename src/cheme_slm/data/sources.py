@@ -1,6 +1,6 @@
 """Source registry: load and validate `configs/sources.yaml` (F3-01).
 
-    uv run python -m cheme_slm.data.sources --validate configs/sources.yaml
+uv run python -m cheme_slm.data.sources --validate configs/sources.yaml
 """
 
 from __future__ import annotations
@@ -110,7 +110,15 @@ def _resolve_filter(raw: Any, named: dict[str, Any], where: str) -> KeywordFilte
 
 
 def parse_sources(raw: dict[str, Any], path: str = "") -> SourcesConfig:
-    for key in ("version", "raw_dir", "cache_dir", "buckets", "allowed_licenses", "smoke", "sources"):
+    for key in (
+        "version",
+        "raw_dir",
+        "cache_dir",
+        "buckets",
+        "allowed_licenses",
+        "smoke",
+        "sources",
+    ):
         _req(raw, key, "sources.yaml")
     buckets = tuple(raw["buckets"])
     allowed = dict(raw["allowed_licenses"])
@@ -136,14 +144,19 @@ def parse_sources(raw: dict[str, Any], path: str = "") -> SourcesConfig:
         lic = _req(s, "license", where)
         if lic not in allowed:
             raise SourceConfigError(
-                f"{where}: license {lic!r} is not in allowed_licenses (unknown permission = excluded)"
+                f"{where}: license {lic!r} is not in allowed_licenses "
+                "(unknown permission = excluded)"
             )
         kind = _req(s, "kind", where)
         if kind not in HF_KINDS | GIT_KINDS:
             raise SourceConfigError(f"{where}: unknown kind {kind!r}")
         revision = str(_req(s, "revision", where))
-        if kind in HF_KINDS and not (len(revision) == 40 and all(c in "0123456789abcdef" for c in revision)):
-            raise SourceConfigError(f"{where}: HF revision must be a 40-hex commit sha, got {revision!r}")
+        if kind in HF_KINDS and not (
+            len(revision) == 40 and all(c in "0123456789abcdef" for c in revision)
+        ):
+            raise SourceConfigError(
+                f"{where}: HF revision must be a 40-hex commit sha, got {revision!r}"
+            )
         token_target = int(_req(s, "token_target", where))
         max_bytes = int(_req(s, "max_text_bytes", where))
         if token_target <= 0 or max_bytes <= 0:
@@ -213,7 +226,8 @@ def summary_lines(cfg: SourcesConfig) -> list[str]:
     lines = [f"{'id':<26}{'bucket':<17}{'kind':<10}{'license':<14}{'tokens':>8}  revision"]
     for s in cfg.sources:
         lines.append(
-            f"{s.id:<26}{s.bucket:<17}{s.kind:<10}{s.license:<14}{s.token_target / 1e6:>7.0f}M  {s.revision[:12]}"
+            f"{s.id:<26}{s.bucket:<17}{s.kind:<10}{s.license:<14}"
+            f"{s.token_target / 1e6:>7.0f}M  {s.revision[:12]}"
         )
     lines.append("")
     total = 0
