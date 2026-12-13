@@ -42,6 +42,9 @@ data:
   mixture:
     ab: {web: 0.5, science: 0.2, cheme_reference: 0.1, code: 0.1, math: 0.1}
     c:  {web: 0.3, science: 0.3, cheme_reference: 0.2, code: 0.15, math: 0.05}
+  # Each bucket stream is read through 4 evenly spaced cursors taken in turn (F3-04), so a
+  # long document does not fill consecutive rows of an update.
+  row_cursors: 4
 
 run:
   seed: 0

@@ -127,8 +127,11 @@ class DataConfig:
     shards_dir: str
     tokenizer_dir: str
     mixture: dict[str, dict[str, float]]  # phase -> bucket -> valid-token weight
+    row_cursors: int  # interleaved read cursors per bucket, so consecutive rows are far apart
 
     def validate(self) -> None:
+        if self.row_cursors < 1:
+            raise ConfigError("row_cursors must be >= 1")
         if set(self.mixture) != set(PHASES):
             raise ConfigError(f"mixture must define exactly the phases {PHASES}")
         buckets = None

@@ -108,6 +108,15 @@ split:
     planted_contaminated: 25         # real documents with a benchmark question spliced in
     planted_clean: 25                # novel documents that must be kept (negative control)
 
+# Token shards (F3-04). Read by cheme_slm.data.shards only.
+shards:
+  out_dir: data/shards
+  tokenizer_dir: artifacts/tokenizer
+  shard_tokens: 100_000_000     # uint16 tokens per shard file (~200 MB)
+  encode_batch_docs: 2048       # documents per tokenizer batch
+  shuffle_seed: 20261213        # document order within each bucket and split
+  expected_tokenizer_hash: 877fa75fecd8afc122aac1a8ffa8dc6b502c540b6b44a355fd316105192609b0  # frozen in F3-03
+
 sources:
   - id: fineweb_edu_10bt
     bucket: web
