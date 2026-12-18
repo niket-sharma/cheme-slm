@@ -9,5 +9,6 @@ runs:
   # name: {max_minutes, max_tokens, max_cost_usd, approved_on, note}
   benchmark: {max_minutes: 25, max_tokens: 100_000_000, max_cost_usd: 0, approved_on: "2026-12-16", note: "F4-01 throughput search on the laptop GPU; user said continue"}
   lr_probe:  {max_minutes: 40, max_tokens: 30_000_000, max_cost_usd: 0, approved_on: "2026-12-16", note: "F4-01, per probe run (3 runs); laptop GPU"}
-  # t1:  {max_minutes: 1200, max_tokens: 1_600_000_000, max_cost_usd: 0, approved_on: "YYYY-MM-DD", note: "laptop"}
+  # 2026-12-18: a 6th lr_probe run (1.5625e-4) under the lr_probe per-run limit, to bracket the optimum
+  t1:  {max_minutes: 1200, max_tokens: 1_500_000_000, max_cost_usd: 0, approved_on: "2026-12-18", note: "F4-02 on the laptop GPU, ~15 h; max_minutes is per process (resume allowed); user said continue the implementation"}
   # t2:  filled in F8-01 after a live quote

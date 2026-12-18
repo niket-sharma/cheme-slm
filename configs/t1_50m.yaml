@@ -24,10 +24,12 @@ optim:
   z_loss_coef: 1.0e-4
 
 # Fast plan §3: warmup 50M (~3%), decay and phase-C reweight both start at 85%.
-# peak_lr is a candidate until F4-01's probe writes the chosen value here.
+# peak_lr: F4-01 probe (reports/lr_probe.md), best of 6 and bracketed by 1.5625e-4 and 6.25e-4.
+# Retry LR if T1 plateaus or spikes in the stable phase: 1.5625e-4 (next-lower probe LR).
+# Predicted wall time at ~28k tok/s (reports/performance.md): ~15 h, i.e. two nights + a resume.
 schedule:
-  peak_lr: 2.5e-3
-  min_lr: 2.5e-4
+  peak_lr: 3.125e-4
+  min_lr: 3.125e-5
   warmup_tokens: 50_000_000
   decay_start_tokens: 1_275_000_000
   total_tokens: 1_500_000_000

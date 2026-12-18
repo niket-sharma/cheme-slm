@@ -68,7 +68,8 @@ run:
 
 # Centre candidate 2.5e-3, ×/÷ 2 (fast plan F4-01). The lowest LR kept winning at the edge,
 # so 6.25e-4 and then 3.125e-4 were added to bracket the optimum and give T1 a lower retry LR.
+# 3.125e-4 still won (by 0.024 CE over 6.25e-4), so 1.5625e-4 closes the bracket from below.
 sweep:
-  peak_lrs: [3.125e-4, 6.25e-4, 1.25e-3, 2.5e-3, 5.0e-3]
+  peak_lrs: [1.5625e-4, 3.125e-4, 6.25e-4, 1.25e-3, 2.5e-3, 5.0e-3]
   run_dir: runs/lr_probe
   report: reports/lr_probe.md
