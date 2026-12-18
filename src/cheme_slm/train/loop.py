@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -57,6 +58,7 @@ class Trainer:
         constant_lr: float | None = None,
         keep_trace: bool = False,
         echo: bool = True,
+        on_eval: Callable[[Trainer], None] | None = None,
     ):
         if cfg.batch.micro_batch_size is None:
             raise ValueError(
@@ -72,6 +74,9 @@ class Trainer:
         self.chunk_size = chunk_size
         self.constant_lr = constant_lr
         self.keep_trace = keep_trace
+        # Called after the update that crosses each multiple of run.eval_interval_tokens and
+        # after the last update, before that update's checkpoint is written.
+        self.on_eval = on_eval
         self.state = TrainState()
         self.opt = build_optimizer(self.model, cfg.optim, lr=self.current_lr())
         self.metrics = MetricsLogger(run_dir, echo=echo)
@@ -204,6 +209,8 @@ class Trainer:
 
     def train(self) -> str:
         self.model.train()
+        interval = self.cfg.run.eval_interval_tokens
+        next_eval = (self.state.consumed_valid_tokens // interval + 1) * interval
         reason = self.should_stop()
         while reason is None:
             rec = self.step()
@@ -211,6 +218,11 @@ class Trainer:
                 rec["tok_per_s"] = self.metrics.throughput(self.state.consumed_valid_tokens)
                 self.metrics.log(rec)
             reason = self.should_stop()
+            if self.on_eval is not None and (
+                self.state.consumed_valid_tokens >= next_eval or reason == "total_tokens"
+            ):
+                self.on_eval(self)
+                next_eval = (self.state.consumed_valid_tokens // interval + 1) * interval
             due = (
                 time.time() - self._last_ckpt_time
             ) / 60 >= self.cfg.run.checkpoint_interval_minutes

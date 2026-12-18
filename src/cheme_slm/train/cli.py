@@ -29,11 +29,12 @@ import torch
 import yaml
 
 from cheme_slm.config import Config, load_config
+from cheme_slm.contracts import tokenizer_hash
 from cheme_slm.data.loader import ShardLoader
 from cheme_slm.model import Decoder
 from cheme_slm.train import checkpoint as ckpt
 from cheme_slm.train.data_iter import BatchLoader, FixedBatchLoader, SyntheticLoader
-from cheme_slm.train.evaluate import evaluate_buckets, weighted_ce
+from cheme_slm.train.evaluate import evaluate_buckets, logit_fingerprint, weighted_ce
 from cheme_slm.train.loop import Limits, Trainer
 
 BUDGET_PATH = Path("configs/budget.yaml")
@@ -59,11 +60,19 @@ def resolve_budget(cfg: Config, budget_path: Path = BUDGET_PATH) -> Limits:
     return Limits(max_minutes=float(b["max_minutes"]), max_tokens=int(b["max_tokens"]))
 
 
-def provenance(config_path: Path) -> dict[str, Any]:
+def _sha256(path: Path) -> str | None:
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+
+
+def provenance(config_path: Path, cfg: Config | None = None) -> dict[str, Any]:
     out: dict[str, Any] = {
         "config_path": str(config_path),
         "config_sha256": hashlib.sha256(config_path.read_bytes()).hexdigest(),
     }
+    if cfg is not None:
+        tok = Path(cfg.data.tokenizer_dir)
+        out["tokenizer_sha256"] = tokenizer_hash(tok) if tok.is_dir() else None
+        out["shards_manifest_sha256"] = _sha256(Path(cfg.data.shards_dir) / "manifest.json")
     try:
         out["git_commit"] = subprocess.run(
             ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True
@@ -135,7 +144,7 @@ def build_trainer(
             raise SystemExit("batch.micro_batch_size is null: run F4-01 and record it")
         loader = shard_loader(cfg, "train", mb)
     chunk = args.chunk_size if args.chunk_size is not None else cfg.batch.loss_chunk_size
-    prov = provenance(Path(args.config))
+    prov = provenance(Path(args.config), cfg)
     trainer = Trainer(cfg, model, loader, device=device, run_dir=run_dir, provenance=prov,
                       limits=limits, chunk_size=chunk)  # fmt: skip
     if args.resume or args.mode == "sweep":
@@ -148,11 +157,66 @@ def build_trainer(
     return trainer
 
 
+EVAL_LOG = "eval.jsonl"
+FINGERPRINT = "final_logits.pt"
+FINGERPRINT_TOKENS = 128
+
+
+def fingerprint_ids(cfg: Config) -> torch.Tensor:
+    """The fixed probe for the reload check: the start of the first validation row."""
+    val = shard_loader(cfg, "val", 1)
+    bucket = sorted(val.streams)[0]
+    row = next(val.eval_batches(bucket, 1, max_rows=1))["input_ids"]
+    return row[:, : min(FINGERPRINT_TOKENS, cfg.batch.seq_len)]
+
+
+def make_eval_hook(cfg: Config, device: torch.device, run_dir: Path):
+    """Held-out per-bucket CE appended to <run_dir>/eval.jsonl (one line per evaluation)."""
+    if cfg.eval is None:
+        return None
+    ev = cfg.eval
+
+    def hook(trainer: Trainer) -> None:
+        per = evaluate_buckets(trainer.model, shard_loader(cfg, "val", ev.micro_batch_size),
+                               ev.rows_per_bucket, ev.micro_batch_size, device,
+                               chunk_size=ev.loss_chunk_size)  # fmt: skip
+        st = trainer.state
+        rec = {"updates": st.updates, "consumed_valid_tokens": st.consumed_valid_tokens,
+               "phase": trainer.current_phase(), "buckets": per,
+               "weighted_ce": weighted_ce(per, cfg.data.mixture["ab"])}  # fmt: skip
+        with open(run_dir / EVAL_LOG, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(rec) + "\n")
+        print(f"eval @ {st.consumed_valid_tokens / 1e6:.1f}M tokens: weighted held-out CE "
+              f"{rec['weighted_ce']:.4f}", flush=True)  # fmt: skip
+
+    return hook
+
+
+def drop_evals_after(run_dir: Path, tokens: int) -> None:
+    """On resume, forget evaluations past the restored checkpoint (they will be redone)."""
+    path = run_dir / EVAL_LOG
+    if not path.exists():
+        return
+    keep = [x for x in path.read_text().splitlines()
+            if x.strip() and json.loads(x)["consumed_valid_tokens"] <= tokens]  # fmt: skip
+    path.write_text("".join(k + "\n" for k in keep))
+
+
 def run_train(cfg: Config, device: torch.device, args: argparse.Namespace) -> int:
-    trainer = build_trainer(cfg, device, Path(args.run_dir), args)
+    run_dir = Path(args.run_dir)
+    trainer = build_trainer(cfg, device, run_dir, args)
+    if args.loader == "shards":
+        drop_evals_after(run_dir, trainer.state.consumed_valid_tokens)
+        trainer.on_eval = make_eval_hook(cfg, device, run_dir)
     reason = trainer.train()
     st = trainer.state
     print(f"stopped: {reason} after {st.updates} updates, {st.consumed_valid_tokens:,} tokens")
+    if reason == "total_tokens" and args.loader == "shards":
+        ids = fingerprint_ids(cfg)
+        torch.save({"checkpoint": (run_dir / ckpt.LATEST).read_text().strip(),
+                    "device": str(device), "input_ids": ids,
+                    "logits": logit_fingerprint(trainer.model, ids.to(device))},
+                   run_dir / FINGERPRINT)  # fmt: skip
     return 0
 
 

@@ -55,3 +55,35 @@ def weighted_ce(
         sum(per_bucket[b]["ce"] * w for b, w in weights.items() if w > 0 and b in per_bucket)
         / total
     )
+
+
+def unigram_ce(
+    val: ShardLoader, rows_per_bucket: int, micro_batch_size: int, vocab_size: int
+) -> dict[str, dict[str, float]]:
+    """Per-bucket unigram baseline on exactly the rows `evaluate_buckets` scores.
+
+    The unigram distribution is fitted on those same targets, so this is the empirical entropy
+    of the set: the lowest CE any context-free model can reach on it (the gate's strict bar).
+    """
+    out: dict[str, dict[str, float]] = {}
+    for bucket in sorted(val.streams):
+        counts = torch.zeros(vocab_size, dtype=torch.float64)
+        for b in val.eval_batches(bucket, micro_batch_size, max_rows=rows_per_bucket):
+            tg = b["targets"][b["valid_mask"]]
+            counts += torch.bincount(tg, minlength=vocab_size).to(torch.float64)
+        n = int(counts.sum())
+        p = counts[counts > 0] / max(n, 1)
+        out[bucket] = {"ce": float(-(p * p.log()).sum()) if n else float("nan"), "tokens": n}
+    return out
+
+
+@torch.no_grad()
+def logit_fingerprint(model: nn.Module, input_ids: torch.Tensor) -> torch.Tensor:
+    """FP32 logits (no autocast, eval mode) on a fixed probe, for the reload check (F4-02)."""
+    was_training = model.training
+    model.eval()
+    try:
+        logits, _ = model(input_ids)
+    finally:
+        model.train(was_training)
+    return logits.float().cpu()
