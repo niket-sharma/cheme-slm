@@ -178,7 +178,7 @@ def render(res: dict[str, Any]) -> str:
     if res["eval_curve"]:
         lines += ["", "## Held-out CE during training", "", "| tokens | weighted CE |",
                   "|---:|---:|"]  # fmt: skip
-        lines += [f"| {t / 1e6:,.0f}M | {ce:.4f} |" for t, ce in res["eval_curve"]]
+        lines += [f"| {t / 1e6:,.1f}M | {ce:.4f} |" for t, ce in res["eval_curve"]]
     if res["samples"]:
         lines += ["", "## Greedy samples (reloaded model, own tokenizer)", ""]
         for s in res["samples"]:
