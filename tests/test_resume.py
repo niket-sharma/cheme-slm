@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import pytest
 import torch
 
 from cheme_slm.config import load_config
@@ -70,3 +71,14 @@ def test_resume_reproduces_straight_run(tmp_path):
     oa, ob = straight.opt.state_dict()["state"], resumed.opt.state_dict()["state"]
     for k in oa:
         assert torch.allclose(oa[k]["exp_avg"], ob[k]["exp_avg"], atol=WEIGHT_TOL, rtol=0)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a CUDA device")
+def test_rng_state_restores_after_cuda_map_location(tmp_path):
+    """F4-01 bug: torch.load(map_location='cuda') moves the CPU RNG ByteTensor to the GPU."""
+    st = ckpt.rng_state()
+    torch.save(st, tmp_path / "rng.pt")
+    loaded = torch.load(tmp_path / "rng.pt", map_location="cuda", weights_only=False)
+    expected = torch.rand(4)
+    ckpt.set_rng_state(loaded)
+    assert torch.equal(torch.rand(4), expected)

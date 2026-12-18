@@ -2,6 +2,12 @@
 
     uv run python -m cheme_slm.train.cli --config configs/tiny.yaml --mode overfit
     uv run python -m cheme_slm.train.cli --config configs/t1_50m.yaml --run-dir runs/t1 [--resume]
+    uv run python -m cheme_slm.train.cli --config configs/lr_probe.yaml --mode sweep
+
+`--mode sweep` (F4-01) trains one short run per `sweep.peak_lrs` entry (min_lr scaled to keep
+the config's min/peak ratio), evaluates held-out CE per bucket, and ranks the runs by the
+phase-ab mixture-weighted CE. It only ranks the candidates; it does not forecast a full run.
+Finished runs (`<run_dir>/lr_<lr>/eval.json`) are reused, unfinished ones resume.
 
 Budget rule (AGENTS.md §6): `run.budget` must be `smoke` or a key under `runs:` in
 configs/budget.yaml, and the run's token total must fit the recorded limit.
@@ -10,9 +16,12 @@ configs/budget.yaml, and the run's token total must fit the recorded limit.
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import hashlib
+import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -20,9 +29,11 @@ import torch
 import yaml
 
 from cheme_slm.config import Config, load_config
+from cheme_slm.data.loader import ShardLoader
 from cheme_slm.model import Decoder
 from cheme_slm.train import checkpoint as ckpt
-from cheme_slm.train.data_iter import FixedBatchLoader, SyntheticLoader
+from cheme_slm.train.data_iter import BatchLoader, FixedBatchLoader, SyntheticLoader
+from cheme_slm.train.evaluate import evaluate_buckets, weighted_ce
 from cheme_slm.train.loop import Limits, Trainer
 
 BUDGET_PATH = Path("configs/budget.yaml")
@@ -101,40 +112,126 @@ def run_overfit(cfg: Config, device: torch.device) -> int:
     return 0 if ok else 1
 
 
-def run_train(cfg: Config, device: torch.device, args: argparse.Namespace) -> int:
+def shard_loader(cfg: Config, split: str, micro_batch_size: int) -> ShardLoader:
+    d = cfg.data
+    return ShardLoader(d.shards_dir, d.tokenizer_dir, split, cfg.batch.seq_len, micro_batch_size,
+                       d.mixture, cfg.run.seed, d.row_cursors)  # fmt: skip
+
+
+def build_trainer(
+    cfg: Config, device: torch.device, run_dir: Path, args: argparse.Namespace
+) -> Trainer:
     limits = resolve_budget(cfg, Path(args.budget))
     if args.max_updates is not None:
         limits.max_updates = args.max_updates
-    run_dir = Path(args.run_dir)
     torch.manual_seed(cfg.run.seed)
     model = Decoder(cfg.model)
+    mb = cfg.batch.micro_batch_size
+    loader: BatchLoader
     if args.loader == "synthetic":
-        loader = SyntheticLoader(
-            cfg.model.vocab_size, cfg.batch.seq_len, cfg.batch.micro_batch_size, cfg.run.seed
-        )
+        loader = SyntheticLoader(cfg.model.vocab_size, cfg.batch.seq_len, mb, cfg.run.seed)
     else:
-        raise SystemExit("the shard loader arrives in F3-04; use --loader synthetic for now")
-    trainer = Trainer(
-        cfg,
-        model,
-        loader,
-        device=device,
-        run_dir=run_dir,
-        provenance=provenance(Path(args.config)),
-        limits=limits,
-        chunk_size=args.chunk_size,
-    )
-    if args.resume:
+        if mb is None:
+            raise SystemExit("batch.micro_batch_size is null: run F4-01 and record it")
+        loader = shard_loader(cfg, "train", mb)
+    chunk = args.chunk_size if args.chunk_size is not None else cfg.batch.loss_chunk_size
+    prov = provenance(Path(args.config))
+    trainer = Trainer(cfg, model, loader, device=device, run_dir=run_dir, provenance=prov,
+                      limits=limits, chunk_size=chunk)  # fmt: skip
+    if args.resume or args.mode == "sweep":
         path = ckpt.latest_path(run_dir)
-        if path is None:
-            print(f"no checkpoint under {run_dir}; starting fresh")
-        else:
+        if path is not None:
             trainer.load_checkpoint(ckpt.load(path, map_location=str(device)))
             print(f"resumed from {path} at update {trainer.state.updates}")
+        elif args.resume:
+            print(f"no checkpoint under {run_dir}; starting fresh")
+    return trainer
+
+
+def run_train(cfg: Config, device: torch.device, args: argparse.Namespace) -> int:
+    trainer = build_trainer(cfg, device, Path(args.run_dir), args)
     reason = trainer.train()
     st = trainer.state
     print(f"stopped: {reason} after {st.updates} updates, {st.consumed_valid_tokens:,} tokens")
     return 0
+
+
+def config_for_lr(cfg: Config, peak_lr: float) -> Config:
+    """The config with a new peak LR; min_lr keeps the config's min/peak ratio."""
+    ratio = cfg.schedule.min_lr / cfg.schedule.peak_lr
+    sched = dataclasses.replace(cfg.schedule, peak_lr=peak_lr, min_lr=peak_lr * ratio)
+    return dataclasses.replace(cfg, schedule=sched)
+
+
+def run_sweep(cfg: Config, device: torch.device, args: argparse.Namespace) -> int:
+    if cfg.sweep is None or cfg.eval is None:
+        raise SystemExit("--mode sweep needs `sweep:` and `eval:` sections")
+    sw, ev = cfg.sweep, cfg.eval
+    root = Path(sw.run_dir)
+    root.mkdir(parents=True, exist_ok=True)
+    runs = []
+    for lr in sw.peak_lrs:
+        rdir = root / f"lr_{lr:g}"
+        done = rdir / "eval.json"
+        if done.exists():
+            print(f"sweep lr={lr:g}: reusing {done}")
+            runs.append(json.loads(done.read_text()))
+            continue
+        c = config_for_lr(cfg, lr)
+        trainer = build_trainer(c, device, rdir, args)
+        t0, tok0 = time.time(), trainer.state.consumed_valid_tokens
+        reason = trainer.train()
+        st = trainer.state
+        if st.consumed_valid_tokens < c.schedule.total_tokens:
+            raise SystemExit(f"sweep lr={lr:g} stopped by {reason} at "
+                             f"{st.consumed_valid_tokens:,} tokens; rerun to resume")  # fmt: skip
+        per = evaluate_buckets(trainer.model, shard_loader(c, "val", ev.micro_batch_size),
+                               ev.rows_per_bucket, ev.micro_batch_size, device,
+                               chunk_size=ev.loss_chunk_size)  # fmt: skip
+        rec = {
+            "peak_lr": lr, "min_lr": c.schedule.min_lr, "buckets": per,
+            "weighted_ce": weighted_ce(per, c.data.mixture["ab"]),
+            "final_train_ce": trainer.last_ce, "updates": st.updates,
+            "consumed_valid_tokens": st.consumed_valid_tokens,
+            "tok_per_s": (st.consumed_valid_tokens - tok0) / max(time.time() - t0, 1e-9),
+        }  # fmt: skip
+        done.write_text(json.dumps(rec, indent=2))
+        print(f"sweep lr={lr:g}: held-out weighted CE {rec['weighted_ce']:.4f}")
+        runs.append(rec)
+        del trainer
+        if device.type == "cuda":
+            torch.cuda.empty_cache()
+    best = min(runs, key=lambda r: r["weighted_ce"])
+    out = {"config": args.config, "chosen_peak_lr": best["peak_lr"], "runs": runs}
+    (root / "sweep.json").write_text(json.dumps(out, indent=2))
+    report = Path(sw.report)
+    report.parent.mkdir(parents=True, exist_ok=True)
+    report.write_text(render_sweep(cfg, out))
+    print(f"chosen peak LR {best['peak_lr']:g} (report {report})")
+    return 0
+
+
+def render_sweep(cfg: Config, out: dict[str, Any]) -> str:
+    runs = out["runs"]
+    buckets = sorted(runs[0]["buckets"])
+    s = cfg.schedule
+    lines = [
+        f"# LR probe: {cfg.name} (F4-01)", "",
+        f"- {s.total_tokens / 1e6:.0f}M valid tokens per run; warmup {s.warmup_tokens / 1e6:.0f}M, "
+        f"decay from {s.decay_start_tokens / 1e6:.1f}M; min_lr = peak × "
+        f"{s.min_lr / s.peak_lr:g}; seed {cfg.run.seed}, same data order for every run",
+        f"- Held-out CE: first {cfg.eval.rows_per_bucket if cfg.eval else '?'} validation rows "
+        "per bucket; ranked by the phase-ab mixture-weighted mean",
+        "- This ranks the candidates only. A run this short cannot forecast the full run's loss.",
+        "", "| peak LR | weighted CE | " + " | ".join(buckets) + " | final train CE | tok/s |",
+        "|---:|---:|" + "---:|" * len(buckets) + "---:|---:|",
+    ]  # fmt: skip
+    for r in runs:
+        cells = " | ".join(f"{r['buckets'][b]['ce']:.4f}" for b in buckets)
+        lines.append(f"| {r['peak_lr']:g} | {r['weighted_ce']:.4f} | {cells} | "
+                     f"{r['final_train_ce']:.4f} | {r['tok_per_s']:,.0f} |")  # fmt: skip
+    lines += ["", f"**Chosen peak LR: {out['chosen_peak_lr']:g}**", ""]
+    return "\n".join(lines)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -142,7 +239,7 @@ def main(argv: list[str] | None = None) -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     ap.add_argument("--config", required=True)
-    ap.add_argument("--mode", choices=("train", "overfit"), default="train")
+    ap.add_argument("--mode", choices=("train", "overfit", "sweep"), default="train")
     ap.add_argument("--run-dir", default=None)
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--device", default="auto")
@@ -157,6 +254,8 @@ def main(argv: list[str] | None = None) -> int:
     device = pick_device(args.device)
     if args.mode == "overfit":
         return run_overfit(cfg, device)
+    if args.mode == "sweep":
+        return run_sweep(cfg, device, args)
     if args.run_dir is None:
         raise SystemExit("--run-dir is required for --mode train")
     return run_train(cfg, device, args)

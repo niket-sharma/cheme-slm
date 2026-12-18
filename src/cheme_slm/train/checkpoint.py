@@ -66,6 +66,7 @@ def rng_state() -> dict[str, Any]:
 
 
 def set_rng_state(st: dict[str, Any]) -> None:
-    torch.set_rng_state(st["torch_cpu"])
+    # RNG states are CPU ByteTensors; load(map_location="cuda") moves them to the GPU.
+    torch.set_rng_state(st["torch_cpu"].cpu())
     if "torch_cuda" in st and torch.cuda.is_available():
-        torch.cuda.set_rng_state_all(st["torch_cuda"])
+        torch.cuda.set_rng_state_all([s.cpu() for s in st["torch_cuda"]])

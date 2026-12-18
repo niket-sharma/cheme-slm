@@ -112,6 +112,7 @@ class BatchConfig:
     seq_len: int
     tokens_per_update: int
     micro_batch_size: int | None  # None until F4-01 measures it
+    loss_chunk_size: int | None = None  # positions per checkpointed CE chunk; None = plain CE
 
     def validate(self, model: ModelConfig) -> None:
         if self.seq_len > model.max_seq_len:
@@ -120,6 +121,8 @@ class BatchConfig:
             raise ConfigError("tokens_per_update must be at least one sequence")
         if self.micro_batch_size is not None and self.micro_batch_size <= 0:
             raise ConfigError("micro_batch_size must be positive when set")
+        if self.loss_chunk_size is not None and self.loss_chunk_size <= 0:
+            raise ConfigError("loss_chunk_size must be positive when set")
 
 
 @dataclass(frozen=True)
@@ -178,6 +181,34 @@ class OverfitConfig:
 
 
 @dataclass(frozen=True)
+class EvalConfig:
+    """Held-out evaluation: per-bucket CE on the first rows of each validation bucket."""
+
+    rows_per_bucket: int
+    micro_batch_size: int
+    loss_chunk_size: int | None = None  # chunked CE keeps eval logits out of VRAM; None = plain
+
+    def validate(self) -> None:
+        if self.rows_per_bucket <= 0 or self.micro_batch_size <= 0:
+            raise ConfigError("eval.rows_per_bucket and eval.micro_batch_size must be positive")
+        if self.loss_chunk_size is not None and self.loss_chunk_size <= 0:
+            raise ConfigError("eval.loss_chunk_size must be positive when set")
+
+
+@dataclass(frozen=True)
+class SweepConfig:
+    """`train.cli --mode sweep`: one short run per peak LR, ranked by held-out CE (F4-01)."""
+
+    peak_lrs: tuple[float, ...]
+    run_dir: str
+    report: str
+
+    def validate(self) -> None:
+        if len(self.peak_lrs) < 2 or any(lr <= 0 for lr in self.peak_lrs):
+            raise ConfigError("sweep.peak_lrs needs at least two positive values")
+
+
+@dataclass(frozen=True)
 class Config:
     name: str
     model: ModelConfig
@@ -187,6 +218,8 @@ class Config:
     data: DataConfig
     run: RunConfig
     overfit: OverfitConfig | None = None
+    eval: EvalConfig | None = None
+    sweep: SweepConfig | None = None
 
     def validate(self) -> None:
         self.model.validate()
@@ -197,6 +230,12 @@ class Config:
         self.run.validate()
         if self.overfit is not None:
             self.overfit.validate()
+        if self.eval is not None:
+            self.eval.validate()
+        if self.sweep is not None:
+            self.sweep.validate()
+            if self.eval is None:
+                raise ConfigError("sweep needs an eval section to rank the runs")
 
 
 def _build(cls: type, raw: Any, path: str) -> Any:
