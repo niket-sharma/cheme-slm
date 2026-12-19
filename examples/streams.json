@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "note": "Demo stream records and typed calculate-mode requests (F6-01; used by the F6-02 CLI demos). Values are illustrative, not plant data.",
+  "streams": {
+    "S1": {"description": "aqueous ethanol feed", "unit": "kg/h", "basis": "mass", "flows": {"water": 90.0, "ethanol": 10.0}},
+    "S2": {"description": "ethanol make-up", "unit": "kg/h", "basis": "mass", "flows": {"water": 20.0, "ethanol": 30.0}},
+    "S3": {"description": "toluene/xylene feed", "unit": "kmol/h", "basis": "molar", "flows": {"toluene": 60.0, "xylene": 40.0}},
+    "S4": {"description": "reactor feed", "unit": "mol/s", "basis": "molar", "flows": {"C2H4": 10.0, "H2O": 12.0}}
+  },
+  "demos": {
+    "mixer": {
+      "question": "Streams S1 (90 kg/h water, 10 kg/h ethanol) and S2 (20 kg/h water, 30 kg/h ethanol) are mixed at steady state. What is the outlet flow and composition?",
+      "request": {"name": "mixer_balance", "arguments": {"basis": "mass", "unit": "kg/h", "inlets": [{"water": 90.0, "ethanol": 10.0}, {"water": 20.0, "ethanol": 30.0}]}},
+      "expect": {"path": ["outlet", "total"], "value": 150.0, "unit": "kg/h", "max_relative_residual": 1e-9}
+    },
+    "splitter": {
+      "question": "Stream S3 (60 kmol/h toluene, 40 kmol/h xylene) is split with 25% going to outlet 1. What are the outlet flows?",
+      "request": {"name": "splitter_balance", "arguments": {"basis": "molar", "unit": "kmol/h", "feed": {"toluene": 60.0, "xylene": 40.0}, "fractions": [0.25]}},
+      "expect": {"path": ["outlets", 0, "total"], "value": 25.0, "unit": "kmol/h", "max_relative_residual": 1e-9}
+    },
+    "reactor": {
+      "question": "Feed S4 (10 mol/s C2H4, 12 mol/s H2O) reacts by C2H4 + H2O -> C2H5OH at 60% conversion of C2H4. What is the outlet?",
+      "request": {"name": "reactor_conversion", "arguments": {"reaction": "C2H4 + H2O -> C2H5OH", "feed": {"C2H4": 10.0, "H2O": 12.0}, "unit": "mol/s", "conversion": 0.6, "key": "C2H4"}},
+      "expect": {"path": ["outlet", "flows", "C2H5OH"], "value": 6.0, "unit": "mol/s", "max_relative_residual": 1e-9}
+    },
+    "invalid": {
+      "question": "Mix a stream of 50 kg/h with a stream of -20 kg/h.",
+      "request": {"name": "mixer_balance", "arguments": {"basis": "mass", "unit": "kg/h", "inlets": [{"water": 50.0}, {"water": -20.0}]}},
+      "expect": {"error_code": "infeasible"}
+    },
+    "grounded": {
+      "question": "What is a mass balance?"
+    },
+    "direct": {
+      "question": "Explain a steady-state material balance."
+    }
+  }
+}

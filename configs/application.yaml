@@ -1,0 +1,37 @@
+# F6-01: the local application (direct / grounded / calculate). The user picks the mode.
+bundle: artifacts/releases/t1
+
+retrieval:
+  index_dir: artifacts/retrieval/t1
+  # Permitted references only; the retrieval corpus has its own manifest (index_dir/manifest.json)
+  # and is independent of the training data. Wikipedia here is the chemistry-filtered dump
+  # already license-recorded in configs/sources.yaml (CC-BY-SA-3.0, attribution kept per chunk).
+  sources:
+    - id: wiki
+      kind: jsonl_zst
+      path: data/split/wikipedia_en_20231101/train.jsonl.zst
+      license: CC-BY-SA-3.0
+    - id: wiki_val
+      kind: jsonl_zst
+      path: data/split/wikipedia_en_20231101/val.jsonl.zst
+      license: CC-BY-SA-3.0
+  chunk_words: 120
+  bm25_k1: 1.2
+  bm25_b: 0.75
+  title_weight: 3
+  top_k: 3
+  # Lexical scores cannot tell an off-topic question from an on-topic one on Wikipedia (F6-01
+  # calibration: "capital of France" fully matches). These only drop weak, partial matches;
+  # citation and support checks guard the answer itself.
+  min_score: 5.0
+  min_query_coverage: 0.75
+  # SFT grounded passages were <= 70 words, up to 4 sources (build_sft.gen_grounded); stay close.
+  passage_max_words: 80
+  max_source_tokens: 600
+
+validation:
+  min_support: 0.7
+  number_rtol: 1.0e-6
+
+max_new_tokens: 256
+max_question_chars: 4000

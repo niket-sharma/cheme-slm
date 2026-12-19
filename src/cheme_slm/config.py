@@ -394,3 +394,90 @@ def load_release_config(path: str | Path) -> ReleaseConfig:
     cfg = _build(ReleaseConfig, load_yaml(path), "release")
     cfg.validate()
     return cfg
+
+
+# --- Application (F6-01) -------------------------------------------------------------------------
+
+RETRIEVAL_SOURCE_KINDS = ("jsonl_zst", "markdown_dir")
+
+
+@dataclass(frozen=True)
+class RetrievalSource:
+    """One permitted reference source for the retrieval index (independent of training data)."""
+
+    id: str
+    kind: str  # jsonl_zst: {"id","text","meta":{"title"}} rows; markdown_dir: *.md files
+    path: str
+    license: str
+
+    def validate(self) -> None:
+        if self.kind not in RETRIEVAL_SOURCE_KINDS:
+            raise ConfigError(
+                f"retrieval source {self.id!r}: kind must be {RETRIEVAL_SOURCE_KINDS}"
+            )
+        if not self.license:
+            raise ConfigError(f"retrieval source {self.id!r}: license required")
+
+
+@dataclass(frozen=True)
+class RetrievalConfig:
+    index_dir: str
+    sources: tuple[RetrievalSource, ...]
+    chunk_words: int  # paragraphs are packed into chunks of at most this many words
+    bm25_k1: float
+    bm25_b: float
+    title_weight: int  # title terms counted this many times in a chunk
+    top_k: int
+    min_score: float  # best BM25 score below this -> no evidence
+    min_query_coverage: float  # share of the query's IDF mass a passage must contain
+    passage_max_words: int  # each passage is cut (at a sentence) to this length in the prompt
+    max_source_tokens: int  # total model tokens allowed for the sources block
+
+    def validate(self) -> None:
+        if not self.sources:
+            raise ConfigError("retrieval.sources must not be empty")
+        for s in self.sources:
+            s.validate()
+        if len({s.id for s in self.sources}) != len(self.sources):
+            raise ConfigError("retrieval source ids must be unique")
+        if self.chunk_words <= 0 or self.top_k <= 0 or self.passage_max_words <= 0:
+            raise ConfigError("retrieval: chunk_words, top_k, passage_max_words must be positive")
+        if self.bm25_k1 <= 0 or not 0 <= self.bm25_b <= 1:
+            raise ConfigError("retrieval: bm25_k1 > 0 and 0 <= bm25_b <= 1 required")
+        if self.min_score < 0 or not 0 <= self.min_query_coverage <= 1:
+            raise ConfigError("retrieval: min_score >= 0 and min_query_coverage in [0, 1]")
+        if self.title_weight < 1:
+            raise ConfigError("retrieval.title_weight must be >= 1")
+        if self.max_source_tokens <= 0:
+            raise ConfigError("retrieval.max_source_tokens must be positive")
+
+
+@dataclass(frozen=True)
+class AnswerValidationConfig:
+    min_support: float  # grounded: share of answer content words found in the cited passages
+    number_rtol: float  # a number counts as supported within this relative tolerance
+
+    def validate(self) -> None:
+        if not 0 <= self.min_support <= 1 or self.number_rtol < 0:
+            raise ConfigError("validation: min_support in [0, 1] and number_rtol >= 0")
+
+
+@dataclass(frozen=True)
+class ApplicationConfig:
+    bundle: str
+    retrieval: RetrievalConfig
+    validation: AnswerValidationConfig
+    max_new_tokens: int  # per assistant turn
+    max_question_chars: int
+
+    def validate(self) -> None:
+        self.retrieval.validate()
+        self.validation.validate()
+        if self.max_new_tokens <= 0 or self.max_question_chars <= 0:
+            raise ConfigError("max_new_tokens and max_question_chars must be positive")
+
+
+def load_application_config(path: str | Path) -> ApplicationConfig:
+    cfg = _build(ApplicationConfig, load_yaml(path), "application")
+    cfg.validate()
+    return cfg
