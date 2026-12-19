@@ -8,7 +8,7 @@ command exits zero. Update this file at the end of every session.
 | F0-01 | Repo, configs and environment probe | build | done | 2026-11-15; torch 2.11.0+cu128, sm_120 probe green |
 | F1-01 | Benchmark schema, seed items and graders | review | done | 2026-12-13; 41 agent-drafted items / 16 families, all `reviewed: false` → human review pending |
 | F1-02 | Minimal verifier and tools | build | done | 2026-12-13; units (gauge/abs, T vs ΔT, basis), stoichiometry, mixer/splitter/reactor; 33 hand-worked tests |
-| F1-03 | Grow the benchmark to 120+ | review | todo | human, parallel |
+| F1-03 | Grow the benchmark to 120+ | review | in review | 2026-12-19; 80 agent-drafted candidates (drafts/f1_03_candidates.py) → 121 items / 27 families (dev 52, test 69), all `reviewed: false`; 41 seed answers independently re-checked, no errors; **human review needed** (reports/human_items_review.md) |
 | F2-01 | Decoder | build | done | 2026-11-15; T1/T2 counts exact; T1 mb=4 fp32-logits peak 6.9 GiB → chunked CE needed |
 | F2-02 | Trainer, loss, checkpoints | build | done | 2026-11-15; chunked CE (checkpointed) parity-tested; resume exact on CPU; overfit 6.2→0.002 |
 | F2-03 | Generation with KV cache | build | done | 2026-11-15 |

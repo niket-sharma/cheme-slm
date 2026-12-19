@@ -2,7 +2,7 @@
 # Floors checked by `python -m cheme_slm.evaluation.validate evaluation/cheme`; CLI flags may
 # raise them (F1-03 uses --min-items 120 --min-families 15 --require-reviewed).
 name: cheme
-version: 0.1.0-seed
+version: 0.2.0-candidates  # 41 seed + 80 agent-drafted F1-03 candidates, all unreviewed
 min_items: 25
 min_families: 10
 # Seed items were drafted by a coding agent and carry `reviewed: false` until a human checks
