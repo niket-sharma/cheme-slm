@@ -209,6 +209,22 @@ class SweepConfig:
 
 
 @dataclass(frozen=True)
+class SftConfig:
+    """`posttrain.sft` (F5-01): full fine-tune of a pretrained checkpoint on chat data."""
+
+    base_checkpoint: str  # pretrained checkpoint; never modified
+    data_dir: str  # build_sft output: train.jsonl, val.jsonl, manifest.json
+    run_dir: str
+    report: str
+    dev_benchmark: str  # benchmark JSONL used for the base-vs-SFT comparison
+    max_new_tokens: int  # generation limit per assistant turn in the comparison
+
+    def validate(self) -> None:
+        if self.max_new_tokens <= 0:
+            raise ConfigError("sft.max_new_tokens must be positive")
+
+
+@dataclass(frozen=True)
 class Config:
     name: str
     model: ModelConfig
@@ -220,6 +236,7 @@ class Config:
     overfit: OverfitConfig | None = None
     eval: EvalConfig | None = None
     sweep: SweepConfig | None = None
+    sft: SftConfig | None = None
 
     def validate(self) -> None:
         self.model.validate()
@@ -236,6 +253,8 @@ class Config:
             self.sweep.validate()
             if self.eval is None:
                 raise ConfigError("sweep needs an eval section to rank the runs")
+        if self.sft is not None:
+            self.sft.validate()
 
 
 def _build(cls: type, raw: Any, path: str) -> Any:

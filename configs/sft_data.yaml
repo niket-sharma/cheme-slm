@@ -1,0 +1,17 @@
+# F5-01 SFT data build (python -m cheme_slm.posttrain.build_sft --config configs/sft_data.yaml).
+# Fast plan: 2-5k pairs. Calculation families cycle evenly through the tool families.
+seed: 2026
+out_dir: artifacts/sft
+passages: data/split/wikipedia_en_20231101/train.jsonl.zst   # training split only
+benchmark_files: [evaluation/cheme/dev.jsonl, evaluation/cheme/test.jsonl]
+seed_file: artifacts/sft/seed_drafts.jsonl
+seed_repeats: 2            # agent-drafted seed conversations are shown twice per epoch
+val_fraction: 0.05         # per category; seed rows stay in train
+grounded_unanswerable_fraction: 0.15
+counts:
+  calculation: 1500        # 150 per tool family
+  direct_calculation: 300  # direct mode: method + 'use calculate mode', no numbers
+  missing_input: 400
+  refusal: 250
+  concept: 500
+  grounded: 900

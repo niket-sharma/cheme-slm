@@ -18,7 +18,7 @@ command exits zero. Update this file at the end of every session.
 | F3-04 | Shards and loader | build | done | 2026-12-13; 2.57B train tok, 34 shards; T1 code weight cut to 3%/5% (1.6 passes); 64 row cursors; docs/data_samples.md |
 | F4-01 | Throughput benchmark and LR probe | run | done | 2026-12-18; mb=2 plain CE, ~28k tok/s; probe bracketed (6 LRs): peak_lr 3.125e-4, retry 1.5625e-4; unigram ref 7.213 |
 | F4-02 | T1 pretraining run → G-A | run | done | 2026-12-19; **G-A PASS**; 1.5B tok, 5723 updates (one auto-resume at the 20 h cap); held-out CE 3.087 vs unigram 7.213; reports/t1.md |
-| F5-01 | SFT data and run | review | todo | |
+| F5-01 | SFT data and run | review | done | 2026-12-19; 3,702 verified conversations (cheme-chat-v1); 1e-4 × 1.5 ep; SFT val CE 2.94→0.41, pretrain CE +0.24; dev calculate 7/28 (base 0/28); **review pending**: 22 agent-drafted seed convs + data sample |
 | F5-02 | Model bundle | build | todo | |
 | F6-01 | Retrieval, tools and the three modes | build | todo | |
 | F6-02 | CLI and local API | build | todo | |

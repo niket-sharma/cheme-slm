@@ -1,0 +1,71 @@
+# F5-01: full SFT of the T1 base checkpoint. Model, optimizer, tokenizer and the pretraining
+# held-out set are T1's (model must match the checkpoint; sft.py checks). Schedule, batch, run
+# and the sft section are SFT-specific.
+name: t1_sft
+
+model:
+  vocab_size: 32768
+  d_model: 512
+  n_layers: 12
+  n_heads: 8
+  n_kv_heads: 2
+  head_dim: 64
+  ffn_hidden: 1408
+  max_seq_len: 2048
+  qk_norm: true
+  tie_embeddings: true
+  rope_theta: 10000.0
+  norm_eps: 1.0e-5
+  init_std: 0.02
+
+optim:
+  betas: [0.9, 0.95]
+  eps: 1.0e-8
+  weight_decay: 0.1
+  grad_clip: 1.0
+  z_loss_coef: 1.0e-4
+
+# In assistant target tokens (~293k per epoch after build_sft). Chosen from three runs on the
+# previous data build (reports/sft.md): 1e-4 x 3 epochs (val 0.435, pretraining CE +0.35),
+# 5e-5 x 1.5 (0.481, +0.13), 1e-4 x 1.5 (0.443, +0.22). Rule: smallest regression among runs
+# within 0.01 of the best SFT val CE -> 1e-4 for ~1.5 epochs. Dev scores were not used.
+schedule:
+  peak_lr: 1.0e-4
+  min_lr: 1.0e-5
+  warmup_tokens: 44_000
+  decay_start_tokens: 220_000
+  total_tokens: 440_000
+
+batch:
+  seq_len: 2048
+  tokens_per_update: 8_192   # assistant target tokens per update (~13 packed rows)
+  micro_batch_size: 2
+
+# Only used for the pretraining held-out CE (language-loss regression), not for training.
+data:
+  shards_dir: data/shards
+  tokenizer_dir: artifacts/tokenizer
+  mixture:
+    ab: {web: 0.50, science: 0.24, cheme_reference: 0.12, code: 0.03, math: 0.11}
+    c:  {web: 0.30, science: 0.33, cheme_reference: 0.25, code: 0.05, math: 0.07}
+  row_cursors: 64
+
+eval:
+  rows_per_bucket: 256
+  micro_batch_size: 4
+  loss_chunk_size: 4096
+
+run:
+  seed: 1234
+  checkpoint_interval_minutes: 30
+  eval_interval_tokens: 100_000
+  log_interval_updates: 5
+  budget: t1_sft
+
+sft:
+  base_checkpoint: runs/t1/step_00005723.pt
+  data_dir: artifacts/sft
+  run_dir: runs/t1_sft
+  report: reports/sft.md
+  dev_benchmark: evaluation/cheme/dev.jsonl
+  max_new_tokens: 256
