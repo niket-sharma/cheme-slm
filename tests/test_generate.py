@@ -92,3 +92,58 @@ def test_sampling_is_reproducible_and_respects_filters():
     assert torch.equal(
         sample_next(logits, temperature=1.0, top_k=1, generator=g1), logits.argmax(-1)
     )
+
+
+# --- no-repeat n-gram (F5-03) --------------------------------------------------------------------
+
+
+def _ngrams(seq, n):
+    return [tuple(seq[i : i + n]) for i in range(len(seq) - n + 1)]
+
+
+def test_banned_next_tokens():
+    from cheme_slm.inference.sampling import banned_next_tokens
+
+    gen = [5, 6, 7, 5, 6]
+    assert banned_next_tokens(gen, 3) == {7}  # "5 6 7" exists; "5 6" again must not get 7
+    assert banned_next_tokens(gen, 4) == set()
+    assert banned_next_tokens([1, 1, 1], 2) == {1}
+    assert banned_next_tokens([1, 2], 5) == set()
+
+
+def test_no_repeat_ngram_blocks_generated_repeats(model):
+    torch.manual_seed(3)
+    prompt = torch.randint(0, 512, (2, 6))
+    free = generate(model, prompt, GenerationConfig(max_new_tokens=60, eos_id=None))
+    n = 4
+    # the random tiny model loops under greedy decoding, so the test is not vacuous
+    assert any(len(set(_ngrams(r, n))) < len(_ngrams(r, n)) for r in free.tolist())
+    g = GenerationConfig(max_new_tokens=60, eos_id=None, no_repeat_ngram_size=n)
+    out = generate(model, prompt, g)
+    for row in out.tolist():
+        grams = _ngrams(row, n)
+        assert len(grams) == len(set(grams)), "an n-gram repeated in the generated tokens"
+    cached = generate(model, prompt, g, use_cache=True)
+    assert torch.equal(out, generate(model, prompt, g, use_cache=False)) and torch.equal(
+        out, cached
+    )
+
+
+def test_no_repeat_ngram_ignores_prompt_tokens(model):
+    """Copying from the prompt (grounded passages, numbers) must stay possible."""
+    prompt = torch.randint(0, 512, (1, 8))
+    g = GenerationConfig(max_new_tokens=6, eos_id=None)
+    free = generate(model, prompt, g)
+    # make the prompt contain the free continuation: blocking prompt n-grams would change it
+    prompt2 = torch.cat((prompt, free, prompt), dim=1)
+    a = generate(model, prompt2, g)
+    b = generate(model, prompt2, GenerationConfig(6, None, no_repeat_ngram_size=3))
+    if len(set(_ngrams(a[0].tolist(), 3))) == len(_ngrams(a[0].tolist(), 3)):
+        assert torch.equal(a, b)
+
+
+def test_no_repeat_ngram_off_is_unchanged(model):
+    prompt = torch.randint(0, 512, (1, 5))
+    a = generate(model, prompt, GenerationConfig(max_new_tokens=20, eos_id=None))
+    b = generate(model, prompt, GenerationConfig(20, None, no_repeat_ngram_size=None))
+    assert torch.equal(a, b)

@@ -67,7 +67,9 @@ def _release(ckpt: Path, out: Path, **over) -> ReleaseConfig:
         checkpoint=str(ckpt),
         tokenizer_dir=str(TOKENIZER),
         out_dir=str(out),
-        generation=GenerationDefaults(max_new_tokens=8, temperature=0.0, top_k=None, top_p=None),
+        generation=GenerationDefaults(
+            max_new_tokens=8, temperature=0.0, top_k=None, top_p=None, no_repeat_ngram_size=None
+        ),
         reference=ReferenceCheck(prompt="Explain a steady-state material balance.", atol=1e-4),
     )
     return dataclasses.replace(rc, **over)

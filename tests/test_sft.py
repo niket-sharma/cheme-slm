@@ -3,6 +3,7 @@
 import hashlib
 import json
 import random
+import re
 from pathlib import Path
 
 import numpy as np
@@ -446,6 +447,7 @@ def _data_cfg(tmp_path: Path, **over) -> dict:
         "benchmark_files": [str(bench)],
         "seed_file": str(seed),
         "seed_repeats": 2,
+        "exclude_files": [],
         "val_fraction": 0.1,
         "grounded_unanswerable_fraction": 0.2,
         "counts": {
@@ -455,6 +457,7 @@ def _data_cfg(tmp_path: Path, **over) -> dict:
             "refusal": 10,
             "concept": 20,
             "grounded": 30,
+            "method_concept": 10,
         },
     }
     cfg.update(over)
@@ -480,9 +483,11 @@ def test_build_writes_verified_split_data_and_decontaminates(tmp_path):
         validate_messages(r["messages"], for_training=True)
     grounded = [r for r in allrows if r["category"] == "grounded" and r["family"] == "answerable"]
     for r in grounded:
-        cite = r["messages"][-1]["content"].rsplit("[S", 1)[1].rstrip("]")
+        m = re.match(r"^\[S(\d+)\] (.+)$", r["messages"][-1]["content"], re.S)
+        assert m, "grounded answers cite first (F5-03)"
+        cite, body = m.groups()
         src = [ln for ln in r["messages"][1]["content"].splitlines() if ln.startswith(f"[S{cite}]")]
-        assert src and r["messages"][-1]["content"].rsplit(" [S", 1)[0] in src[0]
+        assert src and body in src[0]
 
 
 # --- packing, loader and loss mask ---------------------------------------------------------------
@@ -610,6 +615,7 @@ def test_sft_end_to_end_keeps_base_and_writes_report(tmp_path, tok):
             "refusal": 4,
             "concept": 6,
             "grounded": 6,
+            "method_concept": 2,
         },
     )
     bs.write(Path(dcfg["out_dir"]), bs.build(dcfg), dcfg)
@@ -659,3 +665,57 @@ def test_sft_end_to_end_keeps_base_and_writes_report(tmp_path, tok):
 def _dump(path: Path, raw: dict) -> Path:
     path.write_text(yaml.safe_dump(raw))
     return path
+
+
+# --- F5-03 data changes --------------------------------------------------------------------------
+
+
+def test_method_concept_is_direct_prose_without_numbers_or_redirect():
+    rng = random.Random(0)
+    for _ in range(60):
+        topic, conv = bs.gen_method_concept(rng)
+        sys_msg, user, ans = (m["content"] for m in conv["messages"])
+        assert sys_msg == bs.SYSTEM["direct"] and topic in bs.METHOD_QA
+        assert not bs.numbers(user) and not bs.numbers(ans)
+        assert "calculate mode" not in ans.lower()
+        assert not bs.TEST_TOPIC_RE.search(user + ans)
+
+
+def test_mixer_and_splitter_have_component_flow_phrasings():
+    rng = random.Random(1)
+    forms = {"components": 0, "fractions": 0}
+    for _ in range(80):
+        for fam in ("mixer", "splitter"):
+            conv = bs.CALC_FAMILIES[fam](rng)  # calc_conversation verifies every result
+            args = conv["messages"][2]["tool_call"]["arguments"]
+            streams = args["inlets"] if fam == "mixer" else [args["feed"]]
+            forms["fractions" if "total" in streams[0] else "components"] += 1
+            user = conv["messages"][1]["content"]
+            assert "a stream of a" not in user.lower() and "  " not in user
+    assert forms["components"] > 40 and forms["fractions"] > 40
+
+
+def test_grounded_answers_cite_first():
+    rng = random.Random(2)
+    art = bs.Article("Widget process", ["Widget process separates flows.", "It uses membranes."])
+    others = [bs.Article(f"Other{i}", [f"Other{i} is a thing.", "More."]) for i in range(3)]
+    for _ in range(20):
+        conv = bs.gen_grounded(rng, art, others, answerable=True)
+        ans = conv["messages"][-1]["content"]
+        assert re.match(r"^\[S\d\] Widget process separates flows\.", ans)
+
+
+def test_build_excludes_earlier_validation_rows(tmp_path):
+    cfg = _data_cfg(tmp_path)
+    first = bs.build(cfg)
+    bs.write(Path(cfg["out_dir"]), first, cfg)
+    v1_val = Path(cfg["out_dir"]) / "val.jsonl"
+    cfg2 = _data_cfg(tmp_path, exclude_files=[str(v1_val)], out_dir=str(tmp_path / "v2"))
+    second = bs.build(cfg2)
+    assert second["dropped"].get("excluded_eval_row", 0) >= len(first["val"])
+    v1_users = {
+        bs._norm(m["content"]) for r in first["val"] for m in r["messages"] if m["role"] == "user"
+    }
+    for r in second["train"] + second["val"]:
+        user = next(m["content"] for m in r["messages"] if m["role"] == "user")
+        assert bs._norm(user) not in v1_users

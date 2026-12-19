@@ -12,4 +12,5 @@ runs:
   # 2026-12-18: a 6th lr_probe run (1.5625e-4) under the lr_probe per-run limit, to bracket the optimum
   t1:  {max_minutes: 1200, max_tokens: 1_500_000_000, max_cost_usd: 0, approved_on: "2026-12-18", note: "F4-02 on the laptop GPU, ~15 h; max_minutes is per process (resume allowed); user said continue the implementation"}
   t1_sft: {max_minutes: 60, max_tokens: 1_000_000, max_cost_usd: 0, approved_on: "2026-12-19", note: "F5-01 SFT on the laptop GPU, ~3 epochs of 279k target tokens; user said continue"}
+  t1_sft_v2: {max_minutes: 60, max_tokens: 1_000_000, max_cost_usd: 0, approved_on: "2026-12-19", note: "F5-03 SFT v2 on the laptop GPU, ~1.5 epochs of 301k target tokens; user asked for the SFT fixes"}
   # t2:  filled in F8-01 after a live quote

@@ -393,3 +393,63 @@ def test_real_application_four_demo_paths():
     assert calc.tool_results[0].value["outlet"]["total"] == 150.0
     bad = ask(svc, "calculate", d["invalid"]["question"], d["invalid"]["request"])
     assert bad.error_code == "infeasible"
+
+
+# --- invented inputs (F5-03 probe finding) -------------------------------------------------------
+
+
+def test_model_call_with_copied_input_is_rejected():
+    """Asked for a temperature rise with only the inlet given, the model reused the inlet as the
+    outlet: the tool would return 0 K. Nothing may run on an invented input."""
+    call = {"name": "temperature_difference", "arguments": {
+        "t_hot": {"value": 104, "unit": "degC"}, "t_cold": {"value": 104, "unit": "degC"},
+        "unit": "K"}}  # fmt: skip
+    r = ask(service(Scripted(call_text(call))), "calculate",
+            "A stream enters a heater at 104 °C. What is its temperature rise in K?")  # fmt: skip
+    assert r.error_code == "invented_input" and r.tool_results == ()
+    assert r.validation_status == "invalid_tool_call"
+
+
+def test_model_call_with_unstated_value_is_rejected():
+    call = {"name": "gauge_to_absolute", "arguments": {
+        "gauge": 40.1, "unit": "kPa", "p_atm": {"value": 101.325, "unit": "kPa"}}}  # fmt: skip
+    r = ask(
+        service(Scripted(call_text(call))),
+        "calculate",
+        "A pressure gauge on a vessel reads 40.1 kPa. What is the absolute pressure?",
+    )
+    assert r.error_code == "invented_input"
+
+
+def test_invented_arguments_allows_percent_complement_and_sign():
+    from cheme_slm.application.service import invented_arguments
+
+    q = "Mix 120 kg/h at 53 wt% A with 80 kg/h; a 30 kPa vacuum."
+    call = {"name": "x", "arguments": {"inlets": [{"total": 120, "fractions": {"A": 0.53,
+            "B": 0.47}}, {"total": 80}], "gauge": -30, "reaction": "2 A -> B"}}  # fmt: skip
+    assert invented_arguments(call, q, 1e-6) == []
+    call["arguments"]["extra"] = 80  # 80 appears once in the question, now used twice
+    assert invented_arguments(call, q, 1e-6) == [80.0]
+
+
+def test_no_call_numeric_final_is_never_shown():
+    reply = ("Absolute pressure is the gauge reading plus atmospheric pressure. The absolute "
+             "pressure is 40.1 kPa.\nFINAL: 40.1 kPa")  # fmt: skip
+    r = ask(
+        service(Scripted(reply)),
+        "calculate",
+        "A pressure gauge on a vessel reads 40.1 kPa. What is the absolute pressure?",
+    )
+    assert r.validation_status == "no_tool_call" and r.fallback
+    assert "40.1" not in r.answer and "FINAL" not in r.answer
+
+
+def test_explanation_with_wrong_component_label_uses_template():
+    """Seen with the v2 model: water's outlet flow (110) reported as ethanol's."""
+    expl = ("With no reaction at steady state, each component's outlet flow is the sum of its "
+            "inlet flows: ethanol 110 kg/h out of a total 150 kg/h.\nFINAL: 110 kg/h")  # fmt: skip
+    r = ask(service(Scripted(expl)), "calculate", MIXER["question"], MIXER["request"])
+    assert r.validation_status == "fallback" and "wrong component" in r.detail
+    ok = "The outlet has water 110 kg/h and 40 kg/h of ethanol.\nFINAL: 150 kg/h"
+    assert ask(service(Scripted(ok)), "calculate", MIXER["question"],
+               MIXER["request"]).validation_status == "ok"  # fmt: skip

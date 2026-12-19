@@ -1,7 +1,8 @@
 """Autoregressive generation with a KV cache (F2-03).
 
 Stops per row at `eos_id` or when `max_new_tokens` is reached, and always before the model's
-context limit. Finished rows are padded with `eos_id`.
+context limit. Finished rows are padded with `eos_id`. With `no_repeat_ngram_size` set, a token
+that would repeat an n-gram of the row's own generated tokens is never chosen (F5-03).
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ from dataclasses import dataclass
 import torch
 
 from cheme_slm.inference.cache import KVCache
-from cheme_slm.inference.sampling import sample_next
+from cheme_slm.inference.sampling import banned_next_tokens, sample_next
 from cheme_slm.model.decoder import Decoder
 
 
@@ -22,6 +23,7 @@ class GenerationConfig:
     temperature: float = 0.0
     top_k: int | None = None
     top_p: float | None = None
+    no_repeat_ngram_size: int | None = None  # None or 0: off
 
 
 @torch.no_grad()
@@ -52,9 +54,17 @@ def generate(
         cache.update(kvs)
     else:
         logits, _ = model(seq)
+    rows: list[list[int]] = [[] for _ in range(b)]
     for _ in range(budget):
+        last = logits[:, -1]
+        if gen.no_repeat_ngram_size:
+            last = last.clone()
+            for r in range(b):
+                banned = banned_next_tokens(rows[r], gen.no_repeat_ngram_size)
+                if banned:
+                    last[r, list(banned)] = float("-inf")
         nxt = sample_next(
-            logits[:, -1],
+            last,
             temperature=gen.temperature,
             top_k=gen.top_k,
             top_p=gen.top_p,
@@ -64,6 +74,9 @@ def generate(
             nxt = torch.where(finished, torch.full_like(nxt, gen.eos_id), nxt)
             finished = finished | (nxt == gen.eos_id)
         out.append(nxt)
+        if gen.no_repeat_ngram_size:
+            for r, t in enumerate(nxt.tolist()):
+                rows[r].append(t)
         if bool(finished.all()):
             break
         step = nxt[:, None]

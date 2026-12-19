@@ -16,8 +16,11 @@ Categories (all in the `cheme-chat-v1` format, one system prompt per application
 * ``refusal`` (direct mode): requests for plant data, simulator output or measurements the
   model cannot know; the assistant says so and says what it would need.
 * ``grounded`` (grounded mode): numbered source passages + a question; the answer is taken
-  from the right passage and cites it (``[S2]``), or says the sources do not cover it.
+  from the right passage and cites it first (``[S2] ...``), or says the sources do not cover
+  it.
 * ``concept`` (direct mode): "what is X" answered with the lead of a chemistry article.
+* ``method_concept`` (direct mode): a method question without numbers ("what is a
+  steady-state material balance on a mixer?") answered with the principle in prose (F5-03).
 * ``seed`` : agent-drafted conversations in `artifacts/sft/seed_drafts.jsonl`, marked
   ``reviewed: false`` until a human reviews them (they are not presented as human-written).
 
@@ -494,11 +497,39 @@ def _stream_text(total: float, frac: float, comp: str, unit: str, basis: str) ->
     return f"{fmt(total)} {unit} at {pct(frac)} {tag} {comp}"
 
 
+def _component_streams(
+    rng: random.Random, a: str, b: str, unit: str, n: int
+) -> tuple[str, list[dict[str, float]]]:
+    """A sentence mixing ``n`` streams given as component flows, in one of a few phrasings
+    (F5-03). Returns the sentence and the flows in the order stated."""
+    flows = [{a: rnd(rng.uniform(1, 500), 3), b: rnd(rng.uniform(1, 500), 3)} for _ in range(n)]
+    names = rng.choice([["S1", "S2", "S3"], ["F1", "F2", "F3"], ["A1", "A2", "A3"]])
+    if a in ("A", "B"):
+        names = ["S1", "S2", "S3"]
+    style = rng.choice(["named", "carries", "list"])
+    lead = rng.choice(["At steady state, ", "In a steady-state mixer, ", ""])
+    if style == "named":
+        parts = [f"{names[i]} ({fmt(f[a])} {unit} {a}, {fmt(f[b])} {unit} {b})"
+                 for i, f in enumerate(flows)]  # fmt: skip
+        text = f"{lead}streams " + ", ".join(parts[:-1]) + f" and {parts[-1]} are mixed."
+    elif style == "carries":
+        ords = ["the first", "the second", "the third"]
+        parts = [f"{ords[i]} carries {fmt(f[a])} {unit} of {a} and {fmt(f[b])} {unit} of {b}"
+                 for i, f in enumerate(flows)]  # fmt: skip
+        text = f"{n} streams are mixed at steady state: " + "; ".join(parts) + "."
+    else:
+        parts = [f"{fmt(f[a])} {unit} {a} with {fmt(f[b])} {unit} {b}" for f in flows]
+        text = f"{lead}a mixer combines " + ", ".join(parts[:-1]) + f" and {parts[-1]}."
+    return text[0].upper() + text[1:], flows
+
+
 def gen_mixer(rng: random.Random) -> dict:
     a, b = rng.choice(BINARIES)
     basis = rng.choice(["mass", "molar"])
     unit = rng.choice(["kg/h", "kg/s", "t/h"] if basis == "mass" else ["kmol/h", "mol/s"])
     n = rng.choice([2, 2, 3])
+    if rng.random() < 0.5:
+        return _gen_mixer_components(rng, a, b, basis, unit, n)
     streams = [(rnd(rng.uniform(10, 1000), 3), rnd(rng.uniform(0, 1), 2)) for _ in range(n)]
     desc = [_stream_text(t, x, a, unit, basis) for t, x in streams]
     joined = ", ".join(desc[:-1]) + f" and {desc[-1]}"
@@ -520,10 +551,13 @@ def gen_mixer(rng: random.Random) -> dict:
     }
     fa = sum(t * x for t, x in streams)
     tot = sum(t for t, _ in streams)
+    return calc_conversation(user, call, _mixer_explain(a, unit, ask, fa, tot))
 
+
+def _mixer_explain(a: str, unit: str, ask: str, fa: float, tot: float) -> Callable[[dict], str]:
     def explain(r: dict) -> str:
         o = r["outlet"]
-        check(close(o["flows"][a], (fa)) and close(o["total"], (tot)), f"mixer {r}")
+        check(close(o["flows"][a], fa) and close(o["total"], tot), f"mixer {r}")
         check(r["max_relative_residual"] <= 1e-9, "mixer residual")
         lead = (
             f"With no reaction at steady state, each component's outlet flow is the sum of "
@@ -539,7 +573,34 @@ def gen_mixer(rng: random.Random) -> dict:
             return f"{lead}\nFINAL: {fmt(o['total'])} {unit}"
         return f"{lead}\nFINAL: {fmt(o['flows'][a])} {unit}"
 
-    return calc_conversation(user, call, explain)
+    return explain
+
+
+def _gen_mixer_components(
+    rng: random.Random, a: str, b: str, basis: str, unit: str, n: int
+) -> dict:
+    desc, flows = _component_streams(rng, a, b, unit, n)
+    ask = rng.choice(["fraction", "total", "flow", "total"])
+    q = {
+        "fraction": f"What is the {a} {'mass' if basis == 'mass' else 'mole'} fraction of the "
+        "outlet?",
+        "total": rng.choice(
+            [
+                f"What is the total outlet flow in {unit}?",
+                "What is the outlet flow and composition?",
+                "What is the mixed stream's total flow?",
+            ]
+        ),
+        "flow": f"How much {a} leaves the mixer, in {unit}?",
+    }[ask]
+    user = f"{desc} {q}"
+    call = {
+        "name": "mixer_balance",
+        "arguments": {"basis": basis, "unit": unit, "inlets": [dict(f) for f in flows]},
+    }
+    fa = sum(f[a] for f in flows)
+    tot = sum(f[a] + f[b] for f in flows)
+    return calc_conversation(user, call, _mixer_explain(a, unit, ask, fa, tot))
 
 
 def gen_splitter(rng: random.Random) -> dict:
@@ -551,6 +612,13 @@ def gen_splitter(rng: random.Random) -> dict:
     bad = rng.random() < 0.08
     f2 = rnd(rng.uniform(1.02 - f1, min(1.4 - f1, 0.99)), 2) if bad else None
     feed = _stream_text(total, x, a, unit, basis)
+    feed_arg: dict[str, Any] = {"total": total, "fractions": {a: x, b: rnd(1 - x)}}
+    if rng.random() < 0.5:  # component flows instead of total + fraction (F5-03)
+        fa, fb = rnd(rng.uniform(1, 1000), 3), rnd(rng.uniform(1, 1000), 3)
+        joiner = rng.choice(["plus", "with"])
+        feed = f"{fmt(fa)} {unit} {a} {joiner} {fmt(fb)} {unit} {b}"
+        feed_arg = {a: fa, b: fb}
+        total, x = fa + fb, fa / (fa + fb)
     if bad:
         user = (
             f"A splitter divides {feed} into two outlets. Outlet 1 takes {pct(f1)}% of the "
@@ -575,7 +643,7 @@ def gen_splitter(rng: random.Random) -> dict:
         "arguments": {
             "basis": basis,
             "unit": unit,
-            "feed": {"total": total, "fractions": {a: x, b: rnd(1 - x)}},
+            "feed": feed_arg,
             "fractions": fr,
         },
     }
@@ -938,6 +1006,169 @@ def gen_direct_redirect(rng: random.Random, family: str) -> dict:
     return text_conversation("direct", user, answer, no_new_numbers=True)
 
 
+# Direct mode, a method question without numbers (F5-03): the answer explains the principle in
+# prose. Without these, the only direct-mode answers to method-sounding questions were the
+# calculation redirects above, and the model gave the redirect to plain concept questions.
+# Agent-written explanations of standard textbook principles (author "template", like METHOD);
+# they are covered by the SFT data review.
+METHOD_QA: dict[str, tuple[list[str], str]] = {
+    "mixer": (
+        [
+            "What is a steady-state material balance on a mixer?",
+            "How do you write a material balance for a mixing point?",
+            "Explain the component balance for a mixer.",
+            "Why is the outlet flow of a mixer the sum of the inlet flows?",
+            "What does conservation of mass say about a mixer at steady state?",
+        ],
+        "At steady state nothing accumulates, so for each component what flows in must flow "
+        "out. With no reaction, a mixer's outlet flow of each component is the sum of that "
+        "component's inlet flows, and the total outlet flow is the sum of the inlet totals. The "
+        "outlet composition follows by dividing each component flow by the total flow.",
+    ),
+    "balance": (
+        [
+            "What is a material balance?",
+            "Explain the general material balance equation.",
+            "What does the accumulation term mean in a material balance?",
+            "When can the accumulation term in a balance be dropped?",
+            "What is a mass balance in chemical engineering?",
+        ],
+        "A material balance applies conservation of mass to a chosen system: accumulation "
+        "equals input minus output plus generation minus consumption. At steady state the "
+        "accumulation term is zero, and without reaction there is no generation or "
+        "consumption, so for every component the input equals the output.",
+    ),
+    "splitter": (
+        [
+            "What does a splitter do in a process flowsheet?",
+            "How does a simple splitter divide a stream?",
+            "Why do all outlets of a splitter have the same composition?",
+            "Explain a splitter balance.",
+        ],
+        "A simple splitter divides one feed into several outlets without changing its "
+        "composition: every outlet has the feed's mass or mole fractions, and only the total "
+        "flow is divided according to the split fractions. The outlet flows add up to the feed "
+        "flow.",
+    ),
+    "extent": (
+        [
+            "What is the extent of reaction?",
+            "How are conversion and extent of reaction related?",
+            "Explain how a reactor's outlet flows follow from the conversion.",
+            "How do you do a material balance on a reactor?",
+        ],
+        "The extent of reaction measures how far a reaction has gone, as an amount or a molar "
+        "flow. Each species changes by its stoichiometric coefficient times the extent: "
+        "reactants decrease and products increase. The conversion of a reactant is the fraction "
+        "of its feed that reacts, so the extent is the reacted amount divided by that "
+        "reactant's stoichiometric coefficient.",
+    ),
+    "limiting": (
+        [
+            "What is a limiting reactant?",
+            "How do you find the limiting reactant?",
+            "Why does the limiting reactant set the maximum amount of product?",
+        ],
+        "The limiting reactant is the one that runs out first. Divide each reactant's feed "
+        "amount by its stoichiometric coefficient; the smallest ratio identifies the limiting "
+        "reactant and gives the largest possible extent of reaction. The other reactants are in "
+        "excess and remain after the limiting one is used up.",
+    ),
+    "pressure": (
+        [
+            "What is the difference between gauge and absolute pressure?",
+            "How do you convert gauge pressure to absolute pressure?",
+            "What does a vacuum reading on a pressure gauge mean?",
+        ],
+        "Absolute pressure is measured from a perfect vacuum; gauge pressure is measured "
+        "relative to the local atmospheric pressure. Absolute pressure equals the gauge "
+        "pressure plus the atmospheric pressure, and a vacuum reading is a negative gauge "
+        "pressure, below atmospheric.",
+    ),
+    "temperature": (
+        [
+            "Why does a temperature difference convert differently from a temperature?",
+            "Is a change of one kelvin the same as a change of one degree Celsius?",
+            "When do you need the offset between temperature scales?",
+        ],
+        "An absolute temperature converts with the offset between the scales, because each "
+        "scale has a different zero point. A temperature difference is an interval, so the "
+        "offset cancels: an interval of one kelvin equals one degree Celsius, and one degree "
+        "Celsius equals nine fifths of a degree Fahrenheit.",
+    ),
+    "molar_mass": (
+        [
+            "What is molar mass?",
+            "How do you calculate the molar mass of a compound?",
+        ],
+        "The molar mass of a compound is the mass of one mole of it, usually given in g/mol. It "
+        "is the sum of the atomic weights of the atoms in the formula, each counted as many "
+        "times as it appears.",
+    ),
+    "fractions": (
+        [
+            "What is the difference between mole fraction and mass fraction?",
+            "How do you convert mole fractions to mass fractions?",
+        ],
+        "A mole fraction is a component's share of the total moles; a mass fraction is its "
+        "share of the total mass. To convert mole fractions to mass fractions, multiply each "
+        "mole fraction by the component's molar mass and divide by the sum of those products; "
+        "the reverse conversion divides by the molar masses instead.",
+    ),
+    "steady_state": (
+        [
+            "What does steady state mean for a process?",
+            "What is the difference between steady-state and transient operation?",
+        ],
+        "A process is at steady state when its flows, temperatures, pressures and compositions "
+        "do not change with time, so nothing accumulates inside it. In transient (unsteady) "
+        "operation some of these variables change with time, and the accumulation terms in the "
+        "balances are not zero.",
+    ),
+    "basis": (
+        [
+            "What is a basis of calculation?",
+            "Why choose a basis before solving a material balance?",
+        ],
+        "A basis of calculation is an amount or flow you choose to work with, such as a feed "
+        "flow or a fixed amount of one stream. Fixing it first puts every quantity in the "
+        "balances on the same footing, and the results can be scaled to any other amount "
+        "afterwards because the balance equations are linear.",
+    ),
+    "recycle": (
+        [
+            "Why do processes use a recycle stream?",
+            "What is a purge stream for?",
+        ],
+        "A recycle stream returns unconverted material from downstream to the process inlet, "
+        "which raises the overall conversion and reduces raw-material use. A purge removes a "
+        "small part of the recycle so that inert or unwanted species cannot build up in the "
+        "loop.",
+    ),
+    "yield": (
+        [
+            "What is the difference between conversion and yield?",
+            "What do selectivity and yield mean for a reactor?",
+        ],
+        "Conversion is the fraction of a reactant fed that reacts. Yield relates the desired "
+        "product formed to the reactant fed or consumed, and selectivity compares the desired "
+        "product with the undesired products, so a reactor can reach a high conversion but a "
+        "low yield.",
+    ),
+}
+METHOD_Q_PREFIX = ["", "", "", "Briefly, ", "In simple terms, ", "Can you explain: "]
+
+
+def gen_method_concept(rng: random.Random) -> tuple[str, dict]:
+    topic = rng.choice(sorted(METHOD_QA))
+    questions, answer = METHOD_QA[topic]
+    q = rng.choice(questions)
+    pre = rng.choice(METHOD_Q_PREFIX)
+    if pre:
+        q = pre + q[0].lower() + q[1:]
+    return topic, text_conversation("direct", q, answer, no_new_numbers=True)
+
+
 # --- passages: concept and grounded examples from the Wikipedia training split -------------------
 
 _PAREN = re.compile(r"\s*\(([^()]*)\)")
@@ -1053,8 +1284,10 @@ def gen_grounded(rng: random.Random, art: Article, others: list[Article], answer
     block = "\n".join(f"[S{j + 1}] {p}" for j, p in enumerate(srcs))
     user = f"Sources:\n{block}\n\nQuestion: {rng.choice(GROUNDED_Q).format(s=art.subject)}"
     if answerable:
+        # Label first (F5-03): the model picks a source, then continues the text that follows
+        # that label in the prompt, instead of recalling a label after copying.
         j = order.index(len(passages) - 1) + 1
-        answer = f"{_take(art.sents[:2], 60)} [S{j}]"
+        answer = f"[S{j}] {_take(art.sents[:2], 60)}"
     else:
         answer = rng.choice(
             [
@@ -1065,7 +1298,7 @@ def gen_grounded(rng: random.Random, art: Article, others: list[Article], answer
         )
     conv = text_conversation("grounded", user, answer, no_new_numbers=not answerable)
     if answerable:
-        check(answer.rsplit(" [S", 1)[0] in srcs[j - 1], "grounded answer not in cited source")
+        check(answer.split("] ", 1)[1] in srcs[j - 1], "grounded answer not in cited source")
     return conv
 
 
@@ -1083,6 +1316,21 @@ def benchmark_questions(paths: list[Path]) -> list[str]:
             if line.strip():
                 out.append(_norm(json.loads(line)["question"]))
     return out
+
+
+def excluded(paths: list[Path]) -> tuple[set[str], set[str]]:
+    """User questions and source ids of rows in earlier evaluation files."""
+    qs: set[str] = set()
+    srcs: set[str] = set()
+    for p in paths:
+        for line in p.read_text().splitlines():
+            if not line.strip():
+                continue
+            r = json.loads(line)
+            qs.update(_norm(m["content"]) for m in r["messages"] if m["role"] == "user")
+            if r.get("source"):
+                srcs.add(r["source"])
+    return qs, srcs
 
 
 def load_seed(path: Path) -> list[dict]:
@@ -1132,6 +1380,9 @@ def build(cfg: dict[str, Any]) -> dict[str, Any]:
     for _ in range(counts["refusal"]):
         fam, conv = gen_refusal(rng)
         add("refusal", fam, conv, author="template")
+    for _ in range(counts["method_concept"]):
+        fam, conv = gen_method_concept(rng)
+        add("method_concept", fam, conv, author="template")
 
     arts = [
         a
@@ -1176,15 +1427,21 @@ def build(cfg: dict[str, Any]) -> dict[str, Any]:
                 }
             )
 
-    # decontamination: benchmark question strings and test-family topics
+    # decontamination: benchmark question strings and test-family topics; and rows that repeat
+    # a user question or source article of an earlier build's validation set (`exclude_files`),
+    # so both builds' models can be compared on that held-out set
     qs = benchmark_questions([Path(p) for p in cfg["benchmark_files"]])
+    ex_q, ex_src = excluded([Path(p) for p in cfg["exclude_files"]])
     kept, dropped = [], Counter()
     for r in rows:
         text = _norm(" ".join(m.get("content", "") for m in r["messages"]))
+        user = _norm(next((m["content"] for m in r["messages"] if m["role"] == "user"), ""))
         if any(q in text for q in qs):
             dropped["benchmark_question"] += 1
         elif TEST_TOPIC_RE.search(text):
             dropped["test_topic"] += 1
+        elif user in ex_q or (r.get("source") and r["source"] in ex_src):
+            dropped["excluded_eval_row"] += 1
         else:
             kept.append(r)
 

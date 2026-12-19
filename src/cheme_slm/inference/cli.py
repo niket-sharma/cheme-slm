@@ -52,6 +52,7 @@ def complete(
         temperature=temperature if temperature is not None else d["temperature"],
         top_k=top_k if top_k is not None else d["top_k"],
         top_p=top_p if top_p is not None else d["top_p"],
+        no_repeat_ngram_size=d.get("no_repeat_ngram_size"),
     )
     device = next(b.model.parameters()).device
     rng = None

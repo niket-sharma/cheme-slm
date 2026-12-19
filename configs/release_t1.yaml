@@ -1,16 +1,19 @@
-# F5-02: export the T1 SFT checkpoint (F5-01) as a self-contained release bundle.
+# F5-02: export the T1 SFT checkpoint as a self-contained release bundle.
+# F5-03: now the v2 SFT checkpoint (reports/f5_03.md); the v1 bundle is artifacts/releases/t1_v1.
 # `uv run python -m cheme_slm.inference.bundle --config configs/release_t1.yaml`
-name: ChemE-SLM-50M-SFT
-checkpoint: runs/t1_sft/step_00000051.pt
+name: ChemE-SLM-50M-SFT-v2
+checkpoint: runs/t1_sft_v2/step_00000053.pt
 tokenizer_dir: artifacts/tokenizer
 out_dir: artifacts/releases/t1
 
-# Greedy, as in the F5-01 dev-benchmark comparison (reports/sft.md).
+# Greedy, as in the F5-01 dev-benchmark comparison (reports/sft.md). no_repeat_ngram_size from the
+# F5-03 dev probe: 8 breaks number copying (digits are single tokens); 20 is a loop guard only.
 generation:
   max_new_tokens: 256
   temperature: 0.0
   top_k: null
   top_p: null
+  no_repeat_ngram_size: 20
 
 # Logits for this prompt (rendered as a direct-mode chat prompt) are computed on CPU in float32
 # at export time and stored. Loading in a fresh process must reproduce them within atol; the

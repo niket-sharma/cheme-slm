@@ -13,7 +13,9 @@ The user picks the mode; there is no model-driven routing. Contracts follow plan
   called (``no_evidence``). A failed check shows the best passage through a fixed template
   (``fallback``).
 * **calculate:** a typed request ``{"name", "arguments"}`` (or the model's tool call, when only a
-  question is given) is validated and run through the allowlisted `chemverify` tools; generated
+  question is given) is validated and run through the allowlisted `chemverify` tools. A model
+  tool call may only use numbers the question gives (`invented_arguments`), and a reply without
+  a tool call never shows a numeric FINAL; generated
   code is never executed and arguments are data only. A rejected request returns a structured
   error code, never free text alone. The model then explains the tool result; if the explanation
   uses a number that is not in the question or the tool result, or its ``FINAL`` line does not
@@ -107,8 +109,10 @@ class Backend(Protocol):
 class BundleBackend:
     """The ChemE-SLM release bundle, decoding with the bundle's defaults (greedy for T1)."""
 
-    def __init__(self, bundle: Bundle):
+    def __init__(self, bundle: Bundle, overrides: Mapping[str, Any] | None = None):
+        """`overrides` replaces bundle generation defaults (dev probes only)."""
         self.bundle = bundle
+        self.generation = {**bundle.generation, **(overrides or {})}
         self.tokenizer = bundle.tokenizer
         self.chat_template = bundle.chat_template
         self.max_seq_len = bundle.model.cfg.max_seq_len
@@ -119,13 +123,14 @@ class BundleBackend:
         self._stop = {self.tokenizer.special_id(IM_END), self.tokenizer.eos_id}
 
     def generate(self, ids: list[int], max_new_tokens: int) -> Generation:
-        g = self.bundle.generation
+        g = self.generation
         cfg = GenerationConfig(
             max_new_tokens=max_new_tokens,
             eos_id=self.tokenizer.special_id(IM_END),
             temperature=g["temperature"],
             top_k=g["top_k"],
             top_p=g["top_p"],
+            no_repeat_ngram_size=g.get("no_repeat_ngram_size"),
         )
         x = torch.tensor([ids], dtype=torch.int64, device=self._device)
         new = generate(self.bundle.model, x, cfg)[0].tolist()
@@ -167,6 +172,97 @@ def unsupported_numbers(
             continue
         if not any(abs(n - p) <= rtol * max(1.0, abs(p)) for p in pool):
             bad.append(n)
+    return bad
+
+
+def _arg_numbers(obj: Any) -> list[float]:
+    if isinstance(obj, bool):
+        return []
+    if isinstance(obj, int | float):
+        return [float(obj)]
+    if isinstance(obj, Mapping):
+        return [n for v in obj.values() for n in _arg_numbers(v)]
+    if isinstance(obj, list | tuple):
+        return [n for v in obj for n in _arg_numbers(v)]
+    if isinstance(obj, str):  # e.g. "2 SO2 + O2 -> 2 SO3": coefficients are text, not inputs
+        return []
+    return []
+
+
+def invented_arguments(call: Mapping[str, Any], question: str, rtol: float) -> list[float]:
+    """Numbers in a model-written tool call that the question does not supply.
+
+    Each question number may be used once, directly or as a derived form: the same magnitude
+    (a vacuum reading becomes a negative gauge pressure), a percentage as a fraction
+    (``53 wt%`` -> ``0.53``) or a complement (``1 - x``, the other component's fraction). A
+    value used more often than the question states it (an inlet temperature copied as the
+    outlet) counts as invented.
+    """
+    pool = [abs(q) for q in numbers(question)]
+    used = [False] * len(pool)
+    comp_used = [False] * len(pool)
+
+    def near(a: float, b: float) -> bool:
+        return abs(a - b) <= max(rtol, 1e-9) * max(1.0, abs(b))
+
+    bad = []
+    for v in _arg_numbers(call.get("arguments", {})):
+        a = abs(v)
+        hit = next(
+            (i for i, q in enumerate(pool) if not used[i] and (near(a, q) or near(a, q / 100))),
+            None,
+        )
+        if hit is not None:
+            used[hit] = True
+            continue
+        hit = next(
+            (i for i, q in enumerate(pool)
+             if not comp_used[i] and (near(a, 1 - q) or near(a, 1 - q / 100))),
+            None,
+        )  # fmt: skip
+        if hit is not None:
+            comp_used[hit] = True
+            continue
+        bad.append(v)
+    return bad
+
+
+def _component_values(obj: Any, out: dict[str, list[float]] | None = None) -> dict:
+    """Component name -> every flow, fraction or amount reported for it anywhere in a result."""
+    out = {} if out is None else out
+    if isinstance(obj, Mapping):
+        for k, v in obj.items():
+            if k in ("flows", "fractions", "mass_fractions", "mole_fractions",
+                     "amounts_at_completion") and isinstance(v, Mapping):  # fmt: skip
+                for c, x in v.items():
+                    if isinstance(x, int | float) and not isinstance(x, bool):
+                        out.setdefault(str(c), []).append(float(x))
+            else:
+                _component_values(v, out)
+    elif isinstance(obj, list):
+        for v in obj:
+            _component_values(v, out)
+    return out
+
+
+_NUMTXT = r"([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)"
+
+
+def misattributed_numbers(text: str, result: Mapping[str, Any], rtol: float) -> list[str]:
+    """``"<component> <number>"`` or ``"<number> <unit> of <component>"`` pairs whose number is
+    not a value the result reports for that component (e.g. water's flow called ethanol's)."""
+    comps = _component_values(result)
+    if not comps:
+        return []
+    names = "|".join(re.escape(c) for c in sorted(comps, key=len, reverse=True))
+    pairs = [(m.group(1), m.group(2)) for m in re.finditer(rf"\b({names})\s+{_NUMTXT}", text)]
+    pairs += [(m.group(2), m.group(1))
+              for m in re.finditer(rf"{_NUMTXT}\s*\S*\s+of\s+({names})\b", text)]  # fmt: skip
+    bad = []
+    for comp, num in pairs:
+        v = float(num)
+        if not any(abs(v - x) <= max(rtol, 1e-9) * max(1.0, abs(x)) for x in comps[comp]):
+            bad.append(f"{comp} {num}")
     return bad
 
 
@@ -526,6 +622,19 @@ class ApplicationService:
                 return self._no_call(rid, question, turn["content"], g, usage)
             call = turn["tool_call"]
             status_on_invalid = "invalid_tool_call"
+            invented = invented_arguments(call, question, self.number_rtol)
+            if invented:
+                return self._error(
+                    rid,
+                    "calculate",
+                    "invented_input",
+                    f"the model's tool request uses values {invented} that the question does not "
+                    "give; nothing was run. Supply the missing input or send a typed request.",
+                    status="invalid_tool_call",
+                    finish_reason=g.finish_reason,
+                    usage=usage,
+                    model_output=g.text,
+                )
         result = run_tool(call)
         tr = tool_result(call["name"], result)
         if tr.status == "error":
@@ -587,6 +696,9 @@ class ApplicationService:
         bad = unsupported_numbers(text, [question, dump_json(call), res_json], self.number_rtol)
         if bad:
             return f"numbers {bad} not in the question or tool result"
+        wrong = misattributed_numbers(text, result, self.number_rtol)
+        if wrong:
+            return f"numbers attributed to the wrong component: {wrong}"
         finals = _FINAL.findall(text)
         if not finals:
             return "no FINAL line"
@@ -606,6 +718,9 @@ class ApplicationService:
         """The model answered without a tool call: normally a missing-input question."""
         missing = bool(re.search(r"FINAL:\s*missing_data", text))
         bad = unsupported_numbers(text, [question], self.number_rtol)
+        finals = _FINAL.findall(text)
+        if finals and numbers(finals[-1]):
+            bad = bad or ["a numeric FINAL without a tool result"]
         if bad:
             return self._response(
                 rid,

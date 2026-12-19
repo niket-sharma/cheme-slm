@@ -352,8 +352,11 @@ class GenerationDefaults:
     temperature: float
     top_k: int | None
     top_p: float | None
+    no_repeat_ngram_size: int | None  # never repeat an n-gram of generated tokens; None: off
 
     def validate(self) -> None:
+        if self.no_repeat_ngram_size is not None and self.no_repeat_ngram_size < 0:
+            raise ConfigError("generation.no_repeat_ngram_size must be >= 0 when set")
         if self.max_new_tokens <= 0 or self.temperature < 0:
             raise ConfigError("generation: max_new_tokens > 0 and temperature >= 0 required")
         if self.top_k is not None and self.top_k <= 0:
