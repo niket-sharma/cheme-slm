@@ -1,0 +1,20 @@
+# F5-02: export the T1 SFT checkpoint (F5-01) as a self-contained release bundle.
+# `uv run python -m cheme_slm.inference.bundle --config configs/release_t1.yaml`
+name: ChemE-SLM-50M-SFT
+checkpoint: runs/t1_sft/step_00000051.pt
+tokenizer_dir: artifacts/tokenizer
+out_dir: artifacts/releases/t1
+
+# Greedy, as in the F5-01 dev-benchmark comparison (reports/sft.md).
+generation:
+  max_new_tokens: 256
+  temperature: 0.0
+  top_k: null
+  top_p: null
+
+# Logits for this prompt (rendered as a direct-mode chat prompt) are computed on CPU in float32
+# at export time and stored. Loading in a fresh process must reproduce them within atol; the
+# tolerance allows only for CPU kernel/thread-count reduction-order differences.
+reference:
+  prompt: "Explain a steady-state material balance."
+  atol: 1.0e-4

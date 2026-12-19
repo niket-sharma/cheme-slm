@@ -339,3 +339,58 @@ def load_model_config(path: str | Path) -> ModelConfig:
     model = _build(ModelConfig, raw["model"], "config.model")
     model.validate()
     return model
+
+
+# --- Release bundle (F5-02) ----------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class GenerationDefaults:
+    """Generation settings shipped in a bundle; temperature 0 means greedy decoding."""
+
+    max_new_tokens: int
+    temperature: float
+    top_k: int | None
+    top_p: float | None
+
+    def validate(self) -> None:
+        if self.max_new_tokens <= 0 or self.temperature < 0:
+            raise ConfigError("generation: max_new_tokens > 0 and temperature >= 0 required")
+        if self.top_k is not None and self.top_k <= 0:
+            raise ConfigError("generation.top_k must be positive when set")
+        if self.top_p is not None and not 0.0 < self.top_p <= 1.0:
+            raise ConfigError("generation.top_p must be in (0, 1] when set")
+
+
+@dataclass(frozen=True)
+class ReferenceCheck:
+    """Fixed-input logits stored in a bundle; a fresh process must reproduce them."""
+
+    prompt: str
+    atol: float  # max |logit difference| allowed on CPU float32
+
+    def validate(self) -> None:
+        if not self.prompt or self.atol <= 0:
+            raise ConfigError("reference: non-empty prompt and atol > 0 required")
+
+
+@dataclass(frozen=True)
+class ReleaseConfig:
+    """`inference.bundle --config ...`: export a checkpoint as a self-contained bundle."""
+
+    name: str
+    checkpoint: str
+    tokenizer_dir: str
+    out_dir: str
+    generation: GenerationDefaults
+    reference: ReferenceCheck
+
+    def validate(self) -> None:
+        self.generation.validate()
+        self.reference.validate()
+
+
+def load_release_config(path: str | Path) -> ReleaseConfig:
+    cfg = _build(ReleaseConfig, load_yaml(path), "release")
+    cfg.validate()
+    return cfg
