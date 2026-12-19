@@ -17,7 +17,7 @@ command exits zero. Update this file at the end of every session.
 | F3-03 | Train and freeze the tokenizer | review | done | 2026-12-13; FROZEN hash 877fa75f…; round-trip 100%; English 0.90× Llama-2-32k tokens/byte; awaiting your sign-off |
 | F3-04 | Shards and loader | build | done | 2026-12-13; 2.57B train tok, 34 shards; T1 code weight cut to 3%/5% (1.6 passes); 64 row cursors; docs/data_samples.md |
 | F4-01 | Throughput benchmark and LR probe | run | done | 2026-12-18; mb=2 plain CE, ~28k tok/s; probe bracketed (6 LRs): peak_lr 3.125e-4, retry 1.5625e-4; unigram ref 7.213 |
-| F4-02 | T1 pretraining run → G-A | run | in progress | 2026-12-18; gate tool + periodic eval done; T1 started 2026-12-18 (~15 h); resume: `uv run python -m cheme_slm.train.cli --config configs/t1_50m.yaml --run-dir runs/t1 --resume` |
+| F4-02 | T1 pretraining run → G-A | run | done | 2026-12-19; **G-A PASS**; 1.5B tok, 5723 updates (one auto-resume at the 20 h cap); held-out CE 3.087 vs unigram 7.213; reports/t1.md |
 | F5-01 | SFT data and run | review | todo | |
 | F5-02 | Model bundle | build | todo | |
 | F6-01 | Retrieval, tools and the three modes | build | todo | |
