@@ -4,7 +4,7 @@ The execution plan is `plan/fast-plan-cheme-slm.md`. Rationale is in `plan/spec-
 the full backlog is `plan/plan-cheme-slm.md`. Task status is in `TASKS.md`.
 
 1. **One task card per session.** Read the plan, `TASKS.md` and the cited spec sections first.
-   The `plan/` directory is tracked in git; never add it to `.gitignore`.
+   The `plan/` directory is local only and gitignored; read it, never commit it.
 2. **Tests before implementation** for model, loss, data and checkpoint code.
 3. **Tunable values live in `configs/`**, never in `.py` defaults. Interfaces shared between the
    model track (F2) and the data track (F3) live in `src/cheme_slm/contracts.py`.

@@ -14,3 +14,5 @@ __pycache__/
 # Local
 .env
 *.log
+# Planning docs stay local (owner's decision 2026-12-19); agents still read them.
+/plan/
