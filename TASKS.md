@@ -22,7 +22,7 @@ command exits zero. Update this file at the end of every session.
 | F5-02 | Model bundle | build | done | 2026-12-19; artifacts/releases/t1 (safetensors fp32, tokenizer, chat template, gen defaults, checksums); fresh-process CPU logits diff 0.0 (atol 1e-4); greedy answers loop and direct mode over-applies the calculation refusal → F7-01 failure examples |
 | F5-03 | Decoding and SFT-data fixes (added, not in plan) | review | done | 2026-12-19; SFT v2 (method_concept, component-flow phrasings, label-first citations) + no_repeat_ngram 20 + service checks for invented inputs / mislabelled components; dev probe: grounded e2e ok 11→37/40, held-out redirect leak 6→2/12, dev 6→8/28, missing-input 18→16/20 (rule exception, see reports/f5_03.md); bundle t1 = v2, v1 kept at t1_v1 |
 | F6-01 | Retrieval, tools and the three modes | build | done | 2026-12-19; BM25 over chemistry Wikipedia (298k chunks, artifacts/retrieval/t1); citation/number/support checks + template fallbacks; injection test; real-model demos: grounded cites wrong [S#] label, calc explanations mostly fall back, mixer NL → missing_data |
-| F6-02 | CLI and local API | build | todo | |
+| F6-02 | CLI and local API | build | done | 2026-12-19; stdlib HTTP on 127.0.0.1 (health, model-info, /v1/answer), one model worker, body limit 413, queue 503, timeout 504, JSONL log (prompts off by default); CLI demos check value/unit/residual; docs/local_demo.md |
 | F7-01 | Evaluation, comparison and release → G-B | review | todo | |
 | F8-01 | T2 run | run | todo | optional |
 | F8-02 | T2 SFT, bundle and re-evaluation | run | todo | optional |

@@ -484,3 +484,34 @@ def load_application_config(path: str | Path) -> ApplicationConfig:
     cfg = _build(ApplicationConfig, load_yaml(path), "application")
     cfg.validate()
     return cfg
+
+
+# --- F6-02: local API ----------------------------------------------------------------------------
+
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
+
+
+@dataclass(frozen=True)
+class ApiConfig:
+    application: str  # path to the application config (configs/application.yaml)
+    host: str  # loopback only
+    port: int
+    max_body_bytes: int  # requests larger than this are refused before parsing (413)
+    timeout_s: float  # a request waiting longer than this gets 504; the worker is not killed
+    max_pending: int  # requests queued behind the single model worker; more get 503
+    log_path: str  # JSONL request log
+    log_prompts: bool  # write question/answer text to the log only when true
+
+    def validate(self) -> None:
+        if self.host not in LOOPBACK_HOSTS:
+            raise ConfigError(f"api.host must be a loopback address {LOOPBACK_HOSTS}")
+        if not 0 <= self.port <= 65535:
+            raise ConfigError("api.port must be in [0, 65535]")
+        if self.max_body_bytes <= 0 or self.timeout_s <= 0 or self.max_pending < 1:
+            raise ConfigError("api limits must be positive (max_pending >= 1)")
+
+
+def load_api_config(path: str | Path) -> ApiConfig:
+    cfg = _build(ApiConfig, load_yaml(path), "api")
+    cfg.validate()
+    return cfg
