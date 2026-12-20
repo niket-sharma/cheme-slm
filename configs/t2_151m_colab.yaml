@@ -1,0 +1,75 @@
+# ChemE-SLM-151M (T2) on a Google Colab GPU (A100/H100). Identical to configs/t2_151m.yaml
+# (model, schedule, tokens per update, data order) except: micro_batch_size (a larger GPU fits
+# more rows per micro-batch; gradient accumulation shrinks so each update still holds 262,144
+# tokens) and run.budget. notebooks/t2_colab.ipynb sets micro_batch_size / loss_chunk_size from
+# the on-Colab benchmark (reports/t2_colab_perf.md) before training. Guide: docs/colab_t2.md.
+# ChemE-SLM-151M (T2). SPEC §2.1. Exact params with QK-norm: 151,028,992.
+# Fast plan F8-01: ~5B consumed tokens; LR candidate 1.5e-3, confirm with a short probe.
+name: t2_151m_colab
+
+model:
+  vocab_size: 32768
+  d_model: 768
+  n_layers: 20
+  n_heads: 12
+  n_kv_heads: 4
+  head_dim: 64
+  ffn_hidden: 2048
+  max_seq_len: 2048
+  qk_norm: true
+  tie_embeddings: true
+  rope_theta: 10000.0
+  norm_eps: 1.0e-5
+  init_std: 0.02
+
+optim:
+  betas: [0.9, 0.95]
+  eps: 1.0e-8
+  weight_decay: 0.1
+  grad_clip: 1.0
+  z_loss_coef: 1.0e-4
+
+# F8-01 (2026-12-20): measured 13.1k tok/s at micro-batch 1 (reports/t2_perf.md), so the plan's 5B
+# tokens would take ~107 h. The user chose 3.5B tokens (~75 h): above the ~3B compute-optimal
+# count for 151M parameters. Warmup 3%, decay at 85% (T1's shape). peak_lr: lr_probe_t2 (reports/lr_probe_t2.md), best of 4, bracketed by 1.5625e-4 and 6.25e-4.
+schedule:
+  peak_lr: 3.125e-4
+  min_lr: 3.125e-5
+  warmup_tokens: 105_000_000
+  decay_start_tokens: 2_975_000_000
+  total_tokens: 3_500_000_000
+
+batch:
+  seq_len: 2048
+  tokens_per_update: 262_144
+  micro_batch_size: 8      # Colab default for a 40 GB A100; the notebook overwrites it from the benchmark
+  loss_chunk_size: 4096
+
+data:
+  shards_dir: data/shards
+  tokenizer_dir: artifacts/tokenizer
+  # F8-01: the pool is 2.57B train tokens (3.5B consumed = ~1.4 passes on average). Code has
+  # only ~31M unique tokens: the spec's 10%/15% would repeat it ~17x, so it is cut to 1%/2%
+  # (~1.9 passes, still more code tokens than T1 saw). ChemE reference keeps 10%/20% (~3.4
+  # passes at 5B, within the ~4-epoch range where repetition costs little). Check:
+  # `python -m cheme_slm.data.mixture --config configs/t2_151m.yaml`.
+  mixture:
+    ab: {web: 0.53, science: 0.26, cheme_reference: 0.10, code: 0.01, math: 0.10}
+    c:  {web: 0.35, science: 0.33, cheme_reference: 0.20, code: 0.02, math: 0.10}
+  # Each bucket stream is read through 64 evenly spaced cursors taken in turn (F3-04), so a
+  # long document does not fill consecutive rows of an update.
+  row_cursors: 64
+
+# Held-out CE per bucket: the same rows as T1 (first 256 validation rows per bucket), so the
+# `scale` gate compares T2 with T1 on identical data.
+eval:
+  rows_per_bucket: 256
+  micro_batch_size: 4
+  loss_chunk_size: 4096
+
+run:
+  seed: 1234
+  checkpoint_interval_minutes: 30
+  eval_interval_tokens: 250_000_000
+  log_interval_updates: 10
+  budget: t2_colab
