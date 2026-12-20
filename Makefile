@@ -2,7 +2,7 @@
 
 # Laptop: CUDA 12.8 wheels. CI: `make sync-cpu`.
 sync:
-	uv sync --extra dev --extra cu128
+	uv sync --extra dev --extra cu128 --extra eval
 
 sync-cpu:
 	uv sync --extra dev --extra cpu

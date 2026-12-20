@@ -470,8 +470,8 @@ add(
     F,
     C,
     "test",
-    "In a countercurrent exchanger both temperature approaches are 30 K (hot 130 → 90 °C, cold "
-    "60 → 100 °C). What is the LMTD, in K?",
+    "In a countercurrent exchanger the hot stream cools from 130 °C to 90 °C and the cold stream "
+    "heats from 60 °C to 100 °C. What is the LMTD, in K?",
     {k: q(v, "degC") for k, v in dict(Th_in=130, Th_out=90, Tc_in=60, Tc_out=100).items()},
     "countercurrent, equal approaches",
     ["LMTD equals the common approach when dT1 = dT2"],

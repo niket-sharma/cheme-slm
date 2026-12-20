@@ -515,3 +515,70 @@ def load_api_config(path: str | Path) -> ApiConfig:
     cfg = _build(ApiConfig, load_yaml(path), "api")
     cfg.validate()
     return cfg
+
+
+# --- F7-01: evaluation and comparison ------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ReferenceModel:
+    id: str
+    repo: str
+    revision: str  # pinned commit sha
+    kind: str  # base (plain prompt) | chat (chat template)
+    license: str
+    enable_thinking: bool | None = None  # Qwen3 chat templates only
+
+    def validate(self) -> None:
+        if self.kind not in ("base", "chat"):
+            raise ConfigError(f"reference {self.id}: kind must be base or chat")
+        if len(self.revision) != 40:
+            raise ConfigError(f"reference {self.id}: revision must be a pinned 40-char sha")
+
+
+@dataclass(frozen=True)
+class RetrievalRecallConfig:
+    source: str  # jsonl.zst documents whose titles become queries
+    queries: int
+    seed: int
+    query_template: str  # "{title}" is replaced by the article title
+
+
+@dataclass(frozen=True)
+class ComparisonConfig:
+    suite: str
+    split: str  # test only: the frozen families
+    application: str  # configs/application.yaml
+    base_run_dir: str  # pretraining run; its latest checkpoint is the base model
+    base_tokenizer: str  # the frozen tokenizer the base run was trained with
+    systems: tuple[str, ...]  # rows to run, in report order
+    final_instruction: str  # appended to the question for every chat model
+    max_new_tokens: int
+    reference_max_new_tokens: int
+    references: tuple[ReferenceModel, ...]
+    bootstrap_reps: int
+    bootstrap_seed: int
+    ci: float
+    failure_examples: int
+    retrieval_recall: RetrievalRecallConfig
+    items_out: str  # per-item JSONL
+    json_out: str  # machine-readable summary (read by the release gate)
+
+    def validate(self) -> None:
+        if self.split != "test":
+            raise ConfigError("comparison.split must be 'test' (frozen families)")
+        known = {"base", "sft", "app_direct", "app_grounded", "app_calculate", "tools_only"}
+        known |= {r.id for r in self.references}
+        bad = set(self.systems) - known
+        if bad:
+            raise ConfigError(f"comparison.systems: unknown {sorted(bad)}")
+        for r in self.references:
+            r.validate()
+        if not 0 < self.ci < 1 or self.bootstrap_reps < 100:
+            raise ConfigError("comparison: ci in (0, 1) and bootstrap_reps >= 100")
+
+
+def load_comparison_config(path: str | Path) -> ComparisonConfig:
+    cfg = _build(ComparisonConfig, load_yaml(path), "comparison")
+    cfg.validate()
+    return cfg

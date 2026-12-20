@@ -1,0 +1,93 @@
+{
+  "stage": "assistant",
+  "run_dir": "runs/t1",
+  "passed": true,
+  "provisional": [
+    "69/69 test items not human-reviewed (F1-03)",
+    "data licenses not signed off (DATA_LICENSES.md)"
+  ],
+  "checks": [
+    {
+      "name": "model gate passed",
+      "ok": true,
+      "detail": "runs/t1/gate_model.json"
+    },
+    {
+      "name": "demo direct",
+      "ok": true,
+      "detail": "status unchecked, 211 chars"
+    },
+    {
+      "name": "demo grounded with a real citation",
+      "ok": true,
+      "detail": "status ok, citations ['wiki:357202414cf6:0']"
+    },
+    {
+      "name": "demo calculate (balance residual <= 1e-9)",
+      "ok": true,
+      "detail": "residual 0.0; value and unit match"
+    },
+    {
+      "name": "demo invalid request -> structured error",
+      "ok": true,
+      "detail": "error_code 'infeasible' (want 'infeasible')"
+    },
+    {
+      "name": "comparison table with denominators",
+      "ok": true,
+      "detail": "9 rows on 69 items; missing [], wrong n []"
+    }
+  ],
+  "demos": {
+    "direct": {
+      "question": "Explain a steady-state material balance.",
+      "answer": "The method: a temperature difference converts without the offset: an interval of 1 K equals 1 \u00b0C or 9/5 \u00b0F. For an exact number, ask in calculate mode, where a verified tool does the arithmetic with your values.",
+      "validation_status": "unchecked",
+      "error_code": null,
+      "citations": [],
+      "fallback": false,
+      "model_version": "ChemE-SLM-50M-SFT-v2@65fcc595d774"
+    },
+    "grounded": {
+      "question": "What is a mass balance?",
+      "answer": "[wiki:357202414cf6:0] An ice mass balance buoy (IMB) allows scientists studying sea ice to measure its temperature and the evolution of its interfaces remotely. The autonomous mass balance buoys usually consist of a data controller module and a temperature string.",
+      "validation_status": "ok",
+      "error_code": null,
+      "citations": [
+        "wiki:357202414cf6:0"
+      ],
+      "fallback": false,
+      "model_version": "ChemE-SLM-50M-SFT-v2@65fcc595d774"
+    },
+    "calculate_mixer": {
+      "question": "Streams S1 (90 kg/h water, 10 kg/h ethanol) and S2 (20 kg/h water, 30 kg/h ethanol) are mixed at steady state. What is the outlet flow and composition?",
+      "answer": "Result of mixer_balance (computed by the chemverify tool, not by the model):\n- outlet: total 150 kg/h (water 110, ethanol 40)\n- balance check, max relative residual: 0",
+      "validation_status": "fallback",
+      "error_code": null,
+      "citations": [],
+      "fallback": true,
+      "model_version": "ChemE-SLM-50M-SFT-v2@65fcc595d774"
+    },
+    "calculate_invalid": {
+      "question": "Mix a stream of 50 kg/h with a stream of -20 kg/h.",
+      "answer": "Request rejected (infeasible): negative flow for water: -20",
+      "validation_status": "tool_error",
+      "error_code": "infeasible",
+      "citations": [],
+      "fallback": false,
+      "model_version": "ChemE-SLM-50M-SFT-v2@65fcc595d774"
+    }
+  },
+  "comparison": {
+    "base": "3/69",
+    "smollm-135m": "2/69",
+    "sft": "2/69",
+    "smollm-135m-instruct": "1/69",
+    "qwen3-0.6b": "9/69",
+    "app_direct": "1/69",
+    "app_grounded": "0/69",
+    "app_calculate": "8/69",
+    "tools_only": "12/69"
+  },
+  "publishing": "separate decision; nothing published"
+}

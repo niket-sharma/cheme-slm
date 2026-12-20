@@ -1,4 +1,4 @@
-"""Release gates (fast plan §4.4). Only the `model` gate (G-A, F4-02) exists so far.
+"""Release gates (fast plan §4.4): `model` (G-A, F4-02) and `assistant` (G-B, F7-01).
 
     uv run python -m cheme_slm.tools.release_gate --stage model \
         --run-dir runs/t1 --out reports/t1.md
@@ -16,6 +16,23 @@ Gate `model` passes only if all of these hold for the run's latest checkpoint:
 - the provenance hashes (config, tokenizer, shard manifest, git commit) are present.
 
 Results go to `<run-dir>/gate_model.json` and a Markdown report; the exit code is 0 only on pass.
+
+    uv run python -m cheme_slm.tools.release_gate --stage assistant \
+        --run-dir runs/t1 --out reports/release.json
+
+Gate `assistant` passes only if all of these hold:
+- the base run passed gate `model` (`<run-dir>/gate_model.json`);
+- the four demo paths work through the real application service (`examples/streams.json`):
+  direct answers without error; grounded cites a chunk id that exists in the index and passes
+  the citation/support checks; calculate (typed mixer request) matches the expected outlet with
+  balance residual <= 1e-9 relative; the invalid request returns the structured error
+  ``infeasible``;
+- `reports/comparison.json` has every required row (base, SFT, each application mode,
+  tools-only, the pinned references) with denominators equal to the suite size.
+
+The result also lists what keeps the release **provisional** (unreviewed benchmark items,
+licenses not signed off). Those are human decisions and do not fail the gate; publishing is a
+separate decision either way. Output: JSON at ``--out``.
 """
 
 from __future__ import annotations
@@ -157,6 +174,131 @@ def gate_model(run_dir: Path, device: torch.device, tokenizer: str | None) -> di
     }  # fmt: skip
 
 
+# --- gate `assistant` (G-B, F7-01) ---------------------------------------------------------------
+
+REQUIRED_ROWS = ("base", "sft", "app_direct", "app_grounded", "app_calculate", "tools_only")
+RESIDUAL_MAX = 1e-9
+
+
+def gate_assistant(
+    run_dir: Path,
+    service: Any,
+    examples: dict[str, Any],
+    comparison: Path,
+    references: tuple[str, ...],
+    licenses: Path,
+) -> dict[str, Any]:
+    from cheme_slm.application.cli import check_expectation
+    from cheme_slm.application.service import AnswerRequest
+
+    checks: list[dict[str, Any]] = []
+    gm = run_dir / "gate_model.json"
+    passed_model = gm.exists() and bool(json.loads(gm.read_text()).get("passed"))
+    checks.append(_check("model gate passed", passed_model, str(gm)))
+
+    demos = examples["demos"]
+    demo_out: dict[str, Any] = {}
+
+    def ask(mode: str, d: dict[str, Any], typed: bool = False, name: str = "") -> Any:
+        r = service.answer(
+            AnswerRequest(
+                mode=mode, question=d["question"], request=d.get("request") if typed else None
+            )
+        )
+        demo_out[name or mode] = {
+            "question": d["question"],
+            "answer": r.answer,
+            "validation_status": r.validation_status,
+            "error_code": r.error_code,
+            "citations": list(r.citations),
+            "fallback": r.fallback,
+            "model_version": r.model_version,
+        }
+        return r
+
+    r = ask("direct", demos["direct"])
+    checks.append(
+        _check(
+            "demo direct",
+            r.error_code is None
+            and bool(r.answer.strip())
+            and r.finish_reason in ("stop", "length"),
+            f"status {r.validation_status}, {len(r.answer)} chars",
+        )
+    )
+
+    r = ask("grounded", demos["grounded"])
+    ids = {c.chunk_id for c in service.retriever.index.chunks} if service.retriever else set()
+    real = bool(r.citations) and all(c in ids for c in r.citations)
+    checks.append(
+        _check(
+            "demo grounded with a real citation",
+            r.validation_status == "ok" and real,
+            f"status {r.validation_status}, citations {list(r.citations)}",
+        )
+    )
+
+    mixer = demos["mixer"]
+    r = ask("calculate", mixer, typed=True, name="calculate_mixer")
+    problems = check_expectation(r, mixer["expect"])
+    res = r.tool_results[0].value.get("max_relative_residual") if r.tool_results else None
+    checks.append(
+        _check(
+            "demo calculate (balance residual <= 1e-9)",
+            not problems and res is not None and res <= RESIDUAL_MAX,
+            f"residual {res}; " + ("; ".join(problems) or "value and unit match"),
+        )
+    )
+
+    bad = demos["invalid"]
+    r = ask("calculate", bad, typed=True, name="calculate_invalid")
+    want = bad["expect"]["error_code"]
+    checks.append(
+        _check(
+            "demo invalid request -> structured error",
+            r.error_code == want and r.validation_status != "ok",
+            f"error_code {r.error_code!r} (want {want!r})",
+        )
+    )
+
+    table: dict[str, Any] = {}
+    if comparison.exists():
+        comp = json.loads(comparison.read_text())
+        n = comp["suite"]["items"]
+        need = (*REQUIRED_ROWS, *references)
+        rows = comp["systems"]
+        missing = [s for s in need if s not in rows]
+        short = [s for s in need if s in rows and rows[s]["n"] != n]
+        table = {s: f"{rows[s]['correct']}/{rows[s]['n']}" for s in rows}
+        checks.append(
+            _check(
+                "comparison table with denominators",
+                not missing and not short,
+                f"{len(rows)} rows on {n} items; missing {missing}, wrong n {short}",
+            )
+        )
+        reviewed, total = comp["suite"]["reviewed"], n
+    else:
+        checks.append(_check("comparison table with denominators", False, f"{comparison} missing"))
+        reviewed, total = 0, 0
+
+    provisional = []
+    if reviewed < total:
+        provisional.append(f"{total - reviewed}/{total} test items not human-reviewed (F1-03)")
+    if licenses.exists() and "awaiting" in licenses.read_text().lower():
+        provisional.append("data licenses not signed off (DATA_LICENSES.md)")
+    return {
+        "stage": "assistant",
+        "run_dir": str(run_dir),
+        "passed": all(c["ok"] for c in checks),
+        "provisional": provisional,
+        "checks": checks,
+        "demos": demo_out,
+        "comparison": table,
+        "publishing": "separate decision; nothing published",
+    }
+
+
 def render(res: dict[str, Any]) -> str:
     verdict = "PASS" if res["passed"] else "FAIL"
     lines = [
@@ -192,15 +334,20 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    ap.add_argument("--stage", choices=("model",), required=True)
+    ap.add_argument("--stage", choices=("model", "assistant"), required=True)
     ap.add_argument("--run-dir", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--device", default="auto")
     ap.add_argument("--tokenizer", default=None,
                     help="tokenizer directory (default: the run config's); 'none' skips "
                          "generation, which then fails the gate")  # fmt: skip
+    ap.add_argument("--application", default="configs/application.yaml")
+    ap.add_argument("--comparison", default="configs/comparison.yaml")
+    ap.add_argument("--examples", default="examples/streams.json")
     args = ap.parse_args(argv)
     run_dir = Path(args.run_dir)
+    if args.stage == "assistant":
+        return main_assistant(args, run_dir)
     tok: str | None = args.tokenizer
     if tok is None:
         tok = ckpt.load(ckpt.latest_path(run_dir))[K.CONFIG].data.tokenizer_dir  # type: ignore[arg-type]
@@ -217,6 +364,34 @@ def main(argv: list[str] | None = None) -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(render(res))
     print(f"gate model: {'PASS' if res['passed'] else 'FAIL'} ({out})")
+    return 0 if res["passed"] else 1
+
+
+def main_assistant(args: argparse.Namespace, run_dir: Path) -> int:
+    from cheme_slm.application.service import ApplicationService
+    from cheme_slm.config import load_application_config, load_comparison_config
+
+    device = pick_device(args.device)
+    service = ApplicationService.from_config(
+        load_application_config(args.application), device=str(device)
+    )
+    ccfg = load_comparison_config(args.comparison)
+    res = gate_assistant(
+        run_dir,
+        service,
+        json.loads(Path(args.examples).read_text()),
+        Path(ccfg.json_out),
+        tuple(r.id for r in ccfg.references),
+        Path("DATA_LICENSES.md"),
+    )
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(res, indent=2) + "\n")
+    verdict = "PASS" if res["passed"] else "FAIL"
+    extra = f" (provisional: {'; '.join(res['provisional'])})" if res["provisional"] else ""
+    for c in res["checks"]:
+        print(f"  {'ok  ' if c['ok'] else 'FAIL'} {c['name']}: {c['detail']}")
+    print(f"gate assistant: {verdict}{extra} ({out})")
     return 0 if res["passed"] else 1
 
 
