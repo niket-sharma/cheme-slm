@@ -8,7 +8,7 @@ from cheme_slm.config import ConfigError, load_config, load_model_config
 CONFIGS = Path(__file__).resolve().parents[1] / "configs"
 
 
-@pytest.mark.parametrize("name", ["tiny", "t1_50m", "t2_151m", "lr_probe"])
+@pytest.mark.parametrize("name", ["tiny", "t1_50m", "t2_151m", "lr_probe", "lr_probe_t2"])
 def test_shipped_configs_load_and_validate(name):
     cfg = load_config(CONFIGS / f"{name}.yaml")
     assert cfg.name == name

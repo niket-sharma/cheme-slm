@@ -101,3 +101,30 @@ def test_model_gate_fails_on_tampered_weights(data, tmp_path):  # noqa: F811
         c["name"]: c["ok"] for c in json.loads((run / "gate_model.json").read_text())["checks"]
     }
     assert rc == 1 and not checks["reload logits match"]
+
+
+# --- gate `scale` (F8-01) ------------------------------------------------------------------------
+
+
+def _ho(**ce):
+    return {b: {"ce": v, "tokens": 1000} for b, v in ce.items()}
+
+
+def test_scale_check_requires_every_bucket_below_t1():
+    from cheme_slm.tools.release_gate import scale_check
+
+    t1 = _ho(web=3.4, code=2.6)
+    assert scale_check(_ho(web=3.1, code=2.4), t1, 2000, 2000)["ok"]
+    bad = scale_check(_ho(web=3.1, code=2.7), t1, 2000, 2000)
+    assert not bad["ok"] and "code" in bad["detail"]
+    assert not scale_check(_ho(web=3.1), t1, 2000, 1000)["ok"]  # missing bucket
+    assert not scale_check(_ho(web=3.1, code=2.6), t1, 2000, 2000)["ok"]  # equal is not below
+
+
+def test_scale_check_needs_identical_rows():
+    from cheme_slm.tools.release_gate import scale_check
+
+    t1 = _ho(web=3.4)
+    t2 = {"web": {"ce": 3.0, "tokens": 999}}
+    r = scale_check(t2, t1, 1000, 999)
+    assert not r["ok"] and "rows differ" in r["detail"]

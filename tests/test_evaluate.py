@@ -186,3 +186,14 @@ def test_sweep_lr_scaling_keeps_min_lr_ratio(data, tmp_path):
     assert c.schedule.peak_lr == 6e-3
     assert c.schedule.min_lr == pytest.approx(6e-3 * cfg.schedule.min_lr / cfg.schedule.peak_lr)
     assert dataclasses.replace(c, schedule=cfg.schedule) == cfg
+
+
+def test_lr_probe_t2_config_matches_t2_except_schedule_and_budget():
+    t2, probe = load_config(CONFIGS / "t2_151m.yaml"), load_config(CONFIGS / "lr_probe_t2.yaml")
+    assert probe.model == t2.model and probe.optim == t2.optim and probe.data == t2.data
+    assert probe.batch == t2.batch and probe.eval == t2.eval
+    assert probe.sweep is not None and t2.schedule.peak_lr in probe.sweep.peak_lrs
+    assert probe.run.budget == "lr_probe_t2" and t2.run.budget == "t2"
+    assert probe.schedule.min_lr / probe.schedule.peak_lr == pytest.approx(
+        t2.schedule.min_lr / t2.schedule.peak_lr
+    )

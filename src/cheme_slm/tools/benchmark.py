@@ -127,7 +127,7 @@ def run(cfg: Config, minutes: float, vram_fraction: float, out: Path) -> dict[st
 
     # ---- 1. search ----
     chunks: list[int | None] = [None, 4096]
-    sizes = [2, 3, 4, 6, 8, 12, 16]
+    sizes = [1, 2, 3, 4, 6, 8, 12, 16]
     rows: list[dict[str, Any]] = []
     search_deadline = t_start + minutes * 60 * 0.45
     for chunk in chunks:

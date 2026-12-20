@@ -13,4 +13,6 @@ runs:
   t1:  {max_minutes: 1200, max_tokens: 1_500_000_000, max_cost_usd: 0, approved_on: "2026-12-18", note: "F4-02 on the laptop GPU, ~15 h; max_minutes is per process (resume allowed); user said continue the implementation"}
   t1_sft: {max_minutes: 60, max_tokens: 1_000_000, max_cost_usd: 0, approved_on: "2026-12-19", note: "F5-01 SFT on the laptop GPU, ~3 epochs of 279k target tokens; user said continue"}
   t1_sft_v2: {max_minutes: 60, max_tokens: 1_000_000, max_cost_usd: 0, approved_on: "2026-12-19", note: "F5-03 SFT v2 on the laptop GPU, ~1.5 epochs of 301k target tokens; user asked for the SFT fixes"}
-  # t2:  filled in F8-01 after a live quote
+  # F8-01: user chose the laptop (2026-12-20, "Laptop, ~75 h") and 3.5B tokens after the benchmark
+  lr_probe_t2: {max_minutes: 45, max_tokens: 20_000_000, max_cost_usd: 0, approved_on: "2026-12-20", note: "F8-01 T2 LR probe, per probe run (4 runs, ~26 min each); laptop GPU"}
+  t2: {max_minutes: 1200, max_tokens: 3_500_000_000, max_cost_usd: 0, approved_on: "2026-12-20", note: "F8-01 T2 151M on the laptop GPU, ~75 h at 13.1k tok/s; max_minutes is per process (auto-resume via scripts/train_until_done.sh); user chose laptop + 3.5B tokens"}

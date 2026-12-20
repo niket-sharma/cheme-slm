@@ -1,4 +1,5 @@
-"""Release gates (fast plan §4.4): `model` (G-A, F4-02) and `assistant` (G-B, F7-01).
+"""Release gates (fast plan §4.4): `model` (G-A, F4-02), `assistant` (G-B, F7-01) and
+`scale` (G-C, F8-01).
 
     uv run python -m cheme_slm.tools.release_gate --stage model \
         --run-dir runs/t1 --out reports/t1.md
@@ -16,6 +17,13 @@ Gate `model` passes only if all of these hold for the run's latest checkpoint:
 - the provenance hashes (config, tokenizer, shard manifest, git commit) are present.
 
 Results go to `<run-dir>/gate_model.json` and a Markdown report; the exit code is 0 only on pass.
+
+Gate `scale` runs every `model` check on the T2 run and adds one: T2's held-out CE is below
+T1's on every bucket, on the same validation rows (T1's numbers come from
+``<ref-run-dir>/gate_model.json``, so gate `model` must have run on T1 first).
+
+    uv run python -m cheme_slm.tools.release_gate --stage scale --run-dir runs/t2 \
+        --out reports/t2.md
 
     uv run python -m cheme_slm.tools.release_gate --stage assistant \
         --run-dir runs/t1 --out reports/release.json
@@ -174,6 +182,43 @@ def gate_model(run_dir: Path, device: torch.device, tokenizer: str | None) -> di
     }  # fmt: skip
 
 
+# --- gate `scale` (G-C, F8-01) ----------------------------------------------------------------
+
+
+def scale_check(t2: dict[str, Any], t1: dict[str, Any], t1_rows: int, t2_rows: int) -> dict:
+    """T2 held-out CE below T1 on every bucket, on the same rows."""
+    worse = [b for b in t1 if b not in t2 or not t2[b]["ce"] < t1[b]["ce"]]
+    same_rows = t1_rows == t2_rows and all(
+        b in t2 and t2[b]["tokens"] == t1[b]["tokens"] for b in t1
+    )
+    detail = ", ".join(f"{b} {t2[b]['ce']:.3f} vs {t1[b]['ce']:.3f}" for b in sorted(t1) if b in t2)
+    if not same_rows:
+        detail += "; held-out rows differ from T1's"
+    return _check(
+        "T2 below T1 on every bucket",
+        not worse and same_rows,
+        detail + (f"; not below T1: {worse}" if worse else ""),
+    )
+
+
+def gate_scale(
+    run_dir: Path, device: torch.device, tokenizer: str | None, ref_run_dir: Path
+) -> dict[str, Any]:
+    res = gate_model(run_dir, device, tokenizer)
+    ref = ref_run_dir / "gate_model.json"
+    if not ref.exists():
+        res["checks"].append(_check("T2 below T1 on every bucket", False, f"{ref} missing"))
+    else:
+        t1 = json.loads(ref.read_text())
+        rows_t1 = sum(v["tokens"] for v in t1["heldout"].values())
+        rows_t2 = sum(v["tokens"] for v in res["heldout"].values())
+        res["checks"].append(scale_check(res["heldout"], t1["heldout"], rows_t1, rows_t2))
+        res["reference"] = {"run_dir": str(ref_run_dir), "heldout": t1["heldout"]}
+    res["stage"] = "scale"
+    res["passed"] = all(c["ok"] for c in res["checks"])
+    return res
+
+
 # --- gate `assistant` (G-B, F7-01) ---------------------------------------------------------------
 
 REQUIRED_ROWS = ("base", "sft", "app_direct", "app_grounded", "app_calculate", "tools_only")
@@ -302,7 +347,7 @@ def gate_assistant(
 def render(res: dict[str, Any]) -> str:
     verdict = "PASS" if res["passed"] else "FAIL"
     lines = [
-        f"# Gate `model`: {res['config']} — **{verdict}**", "",
+        f"# Gate `{res['stage']}`: {res['config']} — **{verdict}**", "",
         f"- Run `{res['run_dir']}`, checkpoint `{res['checkpoint']}`",
         "- Held-out rows are the first validation rows of each bucket (the same rows every "
         "evaluation); the unigram baseline is fitted on those rows (their empirical entropy).",
@@ -334,7 +379,8 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    ap.add_argument("--stage", choices=("model", "assistant"), required=True)
+    ap.add_argument("--stage", choices=("model", "assistant", "scale"), required=True)
+    ap.add_argument("--ref-run-dir", default="runs/t1", help="scale: the T1 run to beat")
     ap.add_argument("--run-dir", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--device", default="auto")
@@ -353,17 +399,20 @@ def main(argv: list[str] | None = None) -> int:
         tok = ckpt.load(ckpt.latest_path(run_dir))[K.CONFIG].data.tokenizer_dir  # type: ignore[arg-type]
     elif tok == "none":
         tok = None
-    res = gate_model(run_dir, pick_device(args.device), tok)
+    if args.stage == "scale":
+        res = gate_scale(run_dir, pick_device(args.device), tok, Path(args.ref_run_dir))
+    else:
+        res = gate_model(run_dir, pick_device(args.device), tok)
     if tok is None:
         res["checks"].append(
             _check("generates via own tokenizer", False, "skipped (--tokenizer none)")
         )
         res["passed"] = False
-    (run_dir / "gate_model.json").write_text(json.dumps(res, indent=2, default=str))
+    (run_dir / f"gate_{args.stage}.json").write_text(json.dumps(res, indent=2, default=str))
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(render(res))
-    print(f"gate model: {'PASS' if res['passed'] else 'FAIL'} ({out})")
+    print(f"gate {args.stage}: {'PASS' if res['passed'] else 'FAIL'} ({out})")
     return 0 if res["passed"] else 1
 
 
