@@ -17,6 +17,9 @@ Rows (`configs/comparison.yaml` → ``systems``):
 * **references**: pinned Hugging Face models, evaluation only. Base references get the plain
   prompt; chat references get the same user text as ``sft`` through their own chat template.
 
+``variants`` adds our other models (F8-02: ``t2``) as rows ``<id>_base``, ``<id>_sft`` and
+``<id>_app_<mode>``, run exactly like the primary model's rows.
+
 Also measured: retrieval recall (a title-query proxy over the index) and latency. Per-item rows
 go to ``items_out``; the summary JSON (read by the release gate) to ``json_out``.
 """
@@ -45,7 +48,12 @@ from cheme_slm.application.service import (
     ApplicationService,
     BundleBackend,
 )
-from cheme_slm.config import ComparisonConfig, ReferenceModel, load_application_config
+from cheme_slm.config import (
+    OWN_SYSTEMS,
+    ComparisonConfig,
+    ReferenceModel,
+    load_application_config,
+)
 from cheme_slm.config import load_comparison_config as load_cfg
 from cheme_slm.contracts import CheckpointKeys as K
 from cheme_slm.contracts import tokenizer_hash
@@ -67,8 +75,15 @@ from cheme_slm.train import checkpoint as ckpt
 class ChemeBase:
     capability = "model"
 
-    def __init__(self, run_dir: str, tokenizer_dir: str, max_new: int, device: torch.device):
-        self.id = "base"
+    def __init__(
+        self,
+        run_dir: str,
+        tokenizer_dir: str,
+        max_new: int,
+        device: torch.device,
+        sid: str = "base",
+    ):
+        self.id = sid
         path = ckpt.latest_path(Path(run_dir))
         if path is None:
             raise SystemExit(f"no checkpoint under {run_dir}")
@@ -94,8 +109,8 @@ class ChemeSFT:
 
     capability = "model"
 
-    def __init__(self, backend: BundleBackend, instruction: str, max_new: int):
-        self.id = "sft"
+    def __init__(self, backend: BundleBackend, instruction: str, max_new: int, sid: str = "sft"):
+        self.id = sid
         self.backend, self.instruction, self.max_new = backend, instruction, max_new
 
     def respond(self, item: Item) -> H.Response:
@@ -112,8 +127,8 @@ class ChemeSFT:
 class App:
     capability = "system"
 
-    def __init__(self, service: ApplicationService, mode: str):
-        self.id = f"app_{mode}"
+    def __init__(self, service: ApplicationService, mode: str, sid: str | None = None):
+        self.id = sid or f"app_{mode}"
         self.service, self.mode = service, mode
 
     def respond(self, item: Item) -> H.Response:
@@ -227,12 +242,27 @@ def _git_commit() -> str:
         return "unknown"
 
 
+def split_system(sid: str, cfg: ComparisonConfig) -> tuple[str, str]:
+    """``(variant id, system)`` for a row name; the primary model's variant id is ``""``."""
+    for v in cfg.variants:
+        if sid.startswith(f"{v.id}_") and sid.removeprefix(f"{v.id}_") in OWN_SYSTEMS:
+            return v.id, sid.removeprefix(f"{v.id}_")
+    return "", sid
+
+
 def run(cfg: ComparisonConfig, device: torch.device, only: Sequence[str] | None = None) -> dict:
     items = load_items(Path(cfg.suite) / f"{cfg.split}.jsonl")
-    app_cfg = load_application_config(cfg.application)
-    bundle = load_bundle(app_cfg.bundle, device=str(device))
-    backend = BundleBackend(bundle)
-    service = ApplicationService.from_config(app_cfg, device=str(device), backend=backend)
+
+    def load_service(application: str) -> ApplicationService:
+        app_cfg = load_application_config(application)
+        backend = BundleBackend(load_bundle(app_cfg.bundle, device=str(device)))
+        return ApplicationService.from_config(app_cfg, device=str(device), backend=backend)
+
+    # Every bundle is loaded and checksummed up front: a missing one fails before the long run.
+    run_dirs = {"": cfg.base_run_dir} | {v.id: v.base_run_dir for v in cfg.variants}
+    services = {"": load_service(cfg.application)}
+    services |= {v.id: load_service(v.application) for v in cfg.variants}
+    retriever = services[""].retriever
     refs = {r.id: r for r in cfg.references}
     systems = [s for s in cfg.systems if not only or s in only]
 
@@ -242,14 +272,19 @@ def run(cfg: ComparisonConfig, device: torch.device, only: Sequence[str] | None 
     for sid in systems:
         print(f"[{sid}] {len(items)} items ...", flush=True)
         t0 = time.time()
-        if sid == "base":
-            sys_: Any = ChemeBase(cfg.base_run_dir, cfg.base_tokenizer, cfg.max_new_tokens, device)
+        vid, kind = split_system(sid, cfg)
+        service = services[vid]
+        backend = service.backend
+        if kind == "base":
+            sys_: Any = ChemeBase(
+                run_dirs[vid], cfg.base_tokenizer, cfg.max_new_tokens, device, sid
+            )
             info[sid] = sys_.info
-        elif sid == "sft":
-            sys_ = ChemeSFT(backend, cfg.final_instruction, cfg.max_new_tokens)
+        elif kind == "sft":
+            sys_ = ChemeSFT(backend, cfg.final_instruction, cfg.max_new_tokens, sid)
             info[sid] = {"model_version": backend.model_version}
-        elif sid.startswith("app_"):
-            sys_ = App(service, sid.removeprefix("app_"))
+        elif kind.startswith("app_"):
+            sys_ = App(service, kind.removeprefix("app_"), sid)
             info[sid] = {
                 "model_version": backend.model_version,
                 "retrieval": service.retriever.version if service.retriever else None,
@@ -269,9 +304,9 @@ def run(cfg: ComparisonConfig, device: torch.device, only: Sequence[str] | None 
         rows = H.run_system(sys_, items)
         s = H.summarize(rows, reps=cfg.bootstrap_reps, seed=cfg.bootstrap_seed, ci=cfg.ci)
         s["capability"] = sys_.capability
-        if sid == "app_calculate":
+        if kind == "app_calculate":
             s["calculate"] = H.calculate_stats(rows)
-        if sid == "app_grounded":
+        if kind == "app_grounded":
             s["grounded"] = H.grounded_stats(rows)
         if sid == "tools_only":
             s["covered"] = sum(bool(r["meta"].get("covered")) for r in rows)
@@ -284,7 +319,7 @@ def run(cfg: ComparisonConfig, device: torch.device, only: Sequence[str] | None 
             if device.type == "cuda":
                 torch.cuda.empty_cache()
 
-    recall = retrieval_recall(service.retriever, cfg) if service.retriever else None
+    recall = retrieval_recall(retriever, cfg) if retriever else None
     n_reviewed = sum(it.reviewed for it in items)
     return {
         "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),

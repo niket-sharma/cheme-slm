@@ -510,6 +510,7 @@ class ApiConfig:
     max_pending: int  # requests queued behind the single model worker; more get 503
     log_path: str  # JSONL request log
     log_prompts: bool  # write question/answer text to the log only when true
+    ui_examples: str | None = None  # example questions for the demo page (examples/ui.json)
 
     def validate(self) -> None:
         if self.host not in LOOPBACK_HOSTS:
@@ -553,6 +554,18 @@ class RetrievalRecallConfig:
     query_template: str  # "{title}" is replaced by the article title
 
 
+OWN_SYSTEMS = ("base", "sft", "app_direct", "app_grounded", "app_calculate")
+
+
+@dataclass(frozen=True)
+class ModelVariant:
+    """Another of our models in the comparison (F8-02); rows are named ``<id>_<system>``."""
+
+    id: str  # row prefix, e.g. t2
+    base_run_dir: str  # its pretraining run
+    application: str  # its application config (names the bundle)
+
+
 @dataclass(frozen=True)
 class ComparisonConfig:
     suite: str
@@ -572,12 +585,17 @@ class ComparisonConfig:
     retrieval_recall: RetrievalRecallConfig
     items_out: str  # per-item JSONL
     json_out: str  # machine-readable summary (read by the release gate)
+    variants: tuple[ModelVariant, ...] = ()  # rows beyond the primary model's
 
     def validate(self) -> None:
         if self.split != "test":
             raise ConfigError("comparison.split must be 'test' (frozen families)")
-        known = {"base", "sft", "app_direct", "app_grounded", "app_calculate", "tools_only"}
-        known |= {r.id for r in self.references}
+        known = {*OWN_SYSTEMS, "tools_only"} | {r.id for r in self.references}
+        ids = [v.id for v in self.variants]
+        rows = {f"{i}_{s}" for i in ids for s in OWN_SYSTEMS}
+        if "" in ids or len(set(ids)) != len(ids) or rows & known:
+            raise ConfigError(f"comparison.variants: ids must be unique, non-empty names {ids}")
+        known |= rows
         bad = set(self.systems) - known
         if bad:
             raise ConfigError(f"comparison.systems: unknown {sorted(bad)}")

@@ -83,18 +83,19 @@ Drive (`tuned_batch.json`) and reused on every later session, so the setting nev
 
 ## 6. Bring the result back (after cell 9)
 
-From Drive, download `cheme-slm-colab/runs/t2/` (the one `step_*.pt`, `latest`, `metrics.jsonl`,
-`eval.jsonl`, `train.log`, `final_logits.pt`, `gate_scale.json`), `cheme-slm-colab/reports/`
-and `cheme-slm-colab/tuned_batch.json`. Then:
+From Drive, download the folders `cheme-slm-colab/runs/` and `cheme-slm-colab/reports/` (Drive zips
+them; unzip into one folder, so that it contains `runs/t2/` and `reports/`). Then:
 
 ```bash
 cd ~/ai/cheme-slm
-mv runs/t2 runs/t2_laptop_aborted          # the stalled laptop attempt (update 102)
-mkdir -p runs/t2
-cp <downloads>/runs/t2/* runs/t2/
-cp <downloads>/reports/t2.md <downloads>/reports/t2_colab_perf.md reports/
-# record the micro_batch_size / loss_chunk_size from tuned_batch.json in configs/t2_151m_colab.yaml
+uv run python -m cheme_slm.tools.import_run --src /mnt/c/Users/<you>/Downloads/cheme-slm-colab-out
+scripts/f8_02.sh        # SFT, bundle, fresh-process verify, comparison report
 ```
+
+`import_run` copies nothing unless the run is finished, matches the T2 config and the frozen
+tokenizer, has finite weights and a recorded commit, and passed the `scale` gate. The stalled
+laptop attempt in `runs/t2` is renamed to `runs/t2_replaced`, not deleted. Record the batch values
+from `tuned_batch.json` in `configs/t2_151m_colab.yaml`.
 
 The `scale` gate's reload check compares logits on the same GPU type that recorded them.
 `reports/t2.md` from cell 9 is the gate result. Re-running it on the laptop GPU can differ by

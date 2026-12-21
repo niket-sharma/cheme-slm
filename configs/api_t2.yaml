@@ -1,0 +1,13 @@
+# F8-02: configs/api.yaml serving the T2 (151M) model; another port, so both demos can run at once.
+# F6-02: local API (`uv run python -m cheme_slm.api.main --config configs/api_t2.yaml`).
+application: configs/application_t2.yaml
+host: 127.0.0.1          # loopback only; the loader refuses anything else
+port: 8766
+# A 4000-char question plus a typed request fits comfortably; anything larger is refused unread.
+max_body_bytes: 65536
+# Two greedy turns of <= 256 tokens take ~2-6 s on the laptop GPU and ~20-40 s on CPU.
+timeout_s: 120
+max_pending: 4
+log_path: runs/api/requests_t2.jsonl
+log_prompts: false       # question/answer text is logged only when explicitly enabled
+ui_examples: examples/ui.json   # example questions on the demo page (GET /)

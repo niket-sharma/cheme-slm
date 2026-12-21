@@ -77,10 +77,10 @@ def render(result: Mapping[str, Any], rows: Sequence[Mapping[str, Any]], n_fail:
         out.append(f"- `{sid}`: " + ", ".join(f"{k} `{v}`" for k, v in i.items()))
     out.append("")
 
-    if "app_calculate" in S:
-        c = S["app_calculate"]["calculate"]
+    for sid in (s for s in S if "calculate" in S[s]):
+        c = S[sid]["calculate"]
         out += [
-            "## Calculate mode (application)",
+            "## Calculate mode (application)" + ("" if sid == "app_calculate" else f": `{sid}`"),
             "",
             "- Valid tool request (the tools accepted it and ran): "
             f"**{c['valid_request']}/{c['n']}**; tool result ok: {c['tool_ok']}/{c['n']}.",
@@ -89,10 +89,10 @@ def render(result: Mapping[str, Any], rows: Sequence[Mapping[str, Any]], n_fail:
             "- Outcomes: " + ", ".join(f"{k} {v}" for k, v in sorted(c["statuses"].items())),
             "",
         ]
-    if "app_grounded" in S:
-        g = S["app_grounded"]["grounded"]
+    for sid in (s for s in S if "grounded" in S[s]):
+        g = S[sid]["grounded"]
         out += [
-            "## Grounded mode (application)",
+            "## Grounded mode (application)" + ("" if sid == "app_grounded" else f": `{sid}`"),
             "",
             f"- Citation supported (cites a shown passage, numbers and wording backed by it): "
             f"**{g['supported_citation']}/{g['n']}**; template fallback {g['fallback']}/{g['n']}; "

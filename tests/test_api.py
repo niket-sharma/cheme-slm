@@ -315,3 +315,43 @@ def test_cli_question_json(capsys):
     assert cli.run_question(svc, "direct", "What is a balance?", None, as_json=True) == 0
     r = json.loads(capsys.readouterr().out)
     assert r["mode"] == "direct" and r["answer"] == "A balance says in = out."
+
+
+# --- demo page -----------------------------------------------------------------------------------
+
+
+def test_demo_page_is_self_contained(serve):
+    url, *_ = serve()
+    with urllib.request.urlopen(url + "/", timeout=30) as r:
+        page, headers = r.read().decode(), r.headers
+    assert headers["Content-Type"].startswith("text/html")
+    assert "default-src 'none'" in headers["Content-Security-Policy"]
+    assert "http://" not in page and "https://" not in page
+    for sink in ("innerHTML", "insertAdjacentHTML", "document.write", "eval("):
+        assert sink not in page  # model and passage text must stay text
+    assert call(url, "/", {})[0] == 405
+
+
+def test_demo_examples_are_answerable_requests(serve):
+    url, *_ = serve(ui_examples=str(ROOT / "examples" / "ui.json"))
+    code, r = call(url, "/examples")
+    assert code == 200 and {e["mode"] for e in r["examples"]} == {"direct", "grounded", "calculate"}
+    for e in r["examples"]:
+        assert e["label"] and e["question"]
+        if e.get("request"):
+            body = {k: e[k] for k in ("mode", "question", "request")}
+            code, a = call(url, "/v1/answer", body)
+            assert code == 200
+            want = "infeasible" if e["label"] == "Impossible input" else None
+            assert a["error_code"] == want, e["label"]
+
+
+def test_examples_default_to_empty(serve):
+    url, *_ = serve()
+    assert call(url, "/examples") == (200, {"examples": []})
+
+
+def test_both_api_configs_load():
+    a, b = (load_api_config(ROOT / "configs" / f) for f in ("api.yaml", "api_t2.yaml"))
+    assert a.port != b.port and a.log_path != b.log_path
+    assert b.application == "configs/application_t2.yaml"

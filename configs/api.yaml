@@ -9,3 +9,4 @@ timeout_s: 120
 max_pending: 4
 log_path: runs/api/requests.jsonl
 log_prompts: false       # question/answer text is logged only when explicitly enabled
+ui_examples: examples/ui.json   # example questions on the demo page (GET /)

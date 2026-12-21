@@ -1,0 +1,72 @@
+# F8-02: full SFT of the T2 (151M) base checkpoint on the F5-03 data.
+#   uv run python -m cheme_slm.posttrain.sft --config configs/t2_sft.yaml
+name: t2_sft
+
+model:
+  vocab_size: 32768
+  d_model: 768
+  n_layers: 20
+  n_heads: 12
+  n_kv_heads: 4
+  head_dim: 64
+  ffn_hidden: 2048
+  max_seq_len: 2048
+  qk_norm: true
+  tie_embeddings: true
+  rope_theta: 10000.0
+  norm_eps: 1.0e-5
+  init_std: 0.02
+
+optim:
+  betas: [0.9, 0.95]
+  eps: 1.0e-8
+  weight_decay: 0.1
+  grad_clip: 1.0
+  z_loss_coef: 1.0e-4
+
+# T1's SFT v2 recipe unchanged (peak LR 1e-4, ~1.5 epochs, same data): F8-02 reuses F5 so that T1
+# and T2 differ only in the base model. The LR was chosen on T1; it was not re-tuned for 151M.
+schedule:
+  peak_lr: 1.0e-4
+  min_lr: 1.0e-5
+  warmup_tokens: 45_000        # v2: 301,068 target tokens per epoch; same 10% / 50% / 1.5-epoch shape
+  decay_start_tokens: 226_000
+  total_tokens: 452_000
+
+batch:
+  seq_len: 2048
+  tokens_per_update: 8_192   # assistant target tokens per update (~13 packed rows)
+  micro_batch_size: 1        # 151M on the 8 GB laptop GPU (reports/t2_perf.md: mb 2 spills)
+  loss_chunk_size: 4096
+
+# Only used for the pretraining held-out CE (language-loss regression), not for training.
+data:
+  shards_dir: data/shards
+  tokenizer_dir: artifacts/tokenizer
+  mixture:   # T2's weights (used here only to weight the held-out CE)
+    ab: {web: 0.53, science: 0.26, cheme_reference: 0.10, code: 0.01, math: 0.10}
+    c:  {web: 0.35, science: 0.33, cheme_reference: 0.20, code: 0.02, math: 0.10}
+  row_cursors: 64
+
+eval:
+  rows_per_bucket: 256
+  micro_batch_size: 2        # held-out rows are the same at any micro-batch size
+  loss_chunk_size: 4096
+
+run:
+  seed: 1234
+  checkpoint_interval_minutes: 30
+  eval_interval_tokens: 100_000
+  log_interval_updates: 5
+  budget: t2_sft
+  # Training speed only (see configs/t2_151m_colab.yaml); evaluation stays eager at full FP32.
+  fp32_matmul_precision: high
+  compile: true
+
+sft:
+  base_checkpoint: runs/t2/step_00013352.pt   # ceil(3.5e9 / 262,144) updates
+  data_dir: artifacts/sft_v2
+  run_dir: runs/t2_sft
+  report: reports/t2_sft.md
+  dev_benchmark: evaluation/cheme/dev.jsonl
+  max_new_tokens: 256

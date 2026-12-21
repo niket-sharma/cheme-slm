@@ -1,5 +1,6 @@
 """F7-01: evaluation harness, decline mapping, tools-only adapters, report, assistant gate."""
 
+import dataclasses
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -7,8 +8,9 @@ from types import SimpleNamespace
 import pytest
 
 from cheme_slm.application.service import ApplicationService, Generation
-from cheme_slm.config import ConfigError, load_comparison_config
+from cheme_slm.config import ConfigError, load_application_config, load_comparison_config
 from cheme_slm.evaluation import harness as H
+from cheme_slm.evaluation.application import split_system
 from cheme_slm.evaluation.report import render
 from cheme_slm.evaluation.schema import load_items
 from cheme_slm.inference.bundle import chat_template
@@ -129,6 +131,29 @@ def test_comparison_config():
     bad = cfg.__class__(**{**cfg.__dict__, "split": "dev"})
     with pytest.raises(ConfigError):
         bad.validate()
+
+
+def test_comparison_t2_adds_rows_and_changes_nothing_else():
+    a = load_comparison_config(ROOT / "configs" / "comparison.yaml")
+    b = load_comparison_config(ROOT / "configs" / "comparison_t2.yaml")
+    new = [s for s in b.systems if s.startswith("t2_")]
+    assert new == ["t2_base", "t2_sft", "t2_app_direct", "t2_app_grounded", "t2_app_calculate"]
+    assert tuple(s for s in b.systems if s not in new) == a.systems
+    assert dataclasses.replace(b, systems=a.systems, variants=()) == a
+    assert split_system("t2_app_direct", b) == ("t2", "app_direct")
+    assert split_system("app_direct", b) == ("", "app_direct")
+    assert split_system("tools_only", b) == ("", "tools_only")
+    with pytest.raises(ConfigError):
+        dataclasses.replace(a, systems=(*a.systems, "t2_sft")).validate()
+    with pytest.raises(ConfigError):
+        dataclasses.replace(b, variants=b.variants * 2).validate()
+
+
+def test_t2_application_differs_only_in_the_bundle():
+    a = load_application_config(ROOT / "configs" / "application.yaml")
+    b = load_application_config(ROOT / "configs" / "application_t2.yaml")
+    assert b.bundle == "artifacts/releases/t2"
+    assert dataclasses.replace(b, bundle=a.bundle) == a
 
 
 # --- assistant gate ------------------------------------------------------------------------------

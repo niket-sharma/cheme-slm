@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChemE-SLM demo</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f4f6f5, #121716); --card: light-dark(#ffffff, #1b2220);
+  --ink: light-dark(#17211e, #e6ecea); --muted: light-dark(#586762, #9aaaa4);
+  --line: light-dark(#d5dedb, #303b38); --accent: light-dark(#0b6b57, #5cc7ab);
+  --on-accent: light-dark(#ffffff, #0c1a16); --soft: light-dark(#e8efec, #232d2a);
+  --good: light-dark(#17703f, #74cf98); --warn: light-dark(#8a5200, #eab765);
+  --bad: light-dark(#a92f24, #f09a8f);
+  --mono: ui-monospace, "Cascadia Code", Consolas, Menlo, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.55 system-ui, "Segoe UI", Roboto, sans-serif; }
+main, header, footer { max-width: 860px; margin: 0 auto; padding: 0 20px; }
+header { padding-top: 28px; padding-bottom: 16px; }
+h1 { font-size: 24px; margin: 0; letter-spacing: -.01em; }
+header p { margin: 4px 0 0; color: var(--muted); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+  padding: 18px; margin-bottom: 18px; }
+fieldset { border: 0; padding: 0; margin: 0; }
+.modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.modes label { border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; cursor: pointer; }
+.modes label:has(:checked) { border-color: var(--accent); background: var(--soft);
+  box-shadow: inset 0 0 0 1px var(--accent); }
+.modes input { position: absolute; opacity: 0; }
+.modes b { display: block; }
+.modes span { font-size: 13.5px; color: var(--muted); line-height: 1.35; display: block; }
+label.field { display: block; font-weight: 600; margin: 16px 0 6px; }
+textarea { width: 100%; background: var(--bg); color: var(--ink); border: 1px solid var(--line);
+  border-radius: 8px; padding: 10px 12px; font: inherit; resize: vertical; }
+textarea.code { font: 13.5px/1.5 var(--mono); }
+:is(textarea, button, summary):focus-visible, .modes label:has(:focus-visible) {
+  outline: 2px solid var(--accent); outline-offset: 2px; }
+.hint { font-size: 13.5px; color: var(--muted); margin: 5px 0 0; }
+.row { display: flex; align-items: center; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
+button { font: inherit; cursor: pointer; border-radius: 8px; }
+.ask { background: var(--accent); color: var(--on-accent); border: 0; padding: 9px 22px; font-weight: 600; }
+.ask:disabled { opacity: .55; cursor: progress; }
+.examples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.examples button { background: transparent; color: var(--ink); border: 1px solid var(--line);
+  padding: 5px 11px; font-size: 14px; }
+.examples button:hover { border-color: var(--accent); }
+.q { font-weight: 600; margin: 0 0 10px; overflow-wrap: anywhere; }
+.status { display: flex; gap: 8px; align-items: baseline; font-size: 14.5px; margin: 0 0 12px; color: var(--c); }
+.status::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--c); flex: none; }
+.good { --c: var(--good); } .warn { --c: var(--warn); } .bad { --c: var(--bad); }
+.answer { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.big { font-size: 28px; font-weight: 650; margin: 2px 0 10px; font-variant-numeric: tabular-nums; }
+.big small { font-size: 16px; font-weight: 500; color: var(--muted); }
+.scroll { overflow-x: auto; margin-bottom: 12px; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+caption { text-align: left; font-weight: 600; padding-bottom: 4px; }
+th, td { text-align: right; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+th { font-size: 13.5px; font-weight: 600; color: var(--muted); }
+th:first-child, td:first-child { text-align: left; padding-left: 0; }
+tr.total td { font-weight: 650; border-bottom: 0; }
+sup.cite { color: var(--accent); font-weight: 650; }
+.source { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; font-size: 14.5px; }
+.source p { margin: 3px 0 0; color: var(--muted); }
+details { margin-top: 12px; font-size: 14.5px; }
+summary { cursor: pointer; color: var(--muted); }
+pre { background: var(--soft); border-radius: 8px; padding: 10px 12px; margin: 8px 0 0;
+  font: 13px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.meta { font-size: 13px; color: var(--muted); margin: 12px 0 0; }
+footer { color: var(--muted); font-size: 13.5px; padding-bottom: 32px; }
+[hidden] { display: none !important; }
+@media (max-width: 600px) { .modes { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>ChemE-SLM</h1>
+  <p id="model">Connecting to the model…</p>
+</header>
+<main>
+  <form class="card" id="form">
+    <fieldset>
+      <legend class="hint" style="padding:0;margin-bottom:6px">How should it answer?</legend>
+      <div class="modes">
+        <label><input type="radio" name="mode" value="calculate" checked><b>Calculate</b>
+          <span>A verified tool does the arithmetic</span></label>
+        <label><input type="radio" name="mode" value="grounded"><b>Grounded</b>
+          <span>Answers from a cited reference passage</span></label>
+        <label><input type="radio" name="mode" value="direct"><b>Direct</b>
+          <span>The model alone, not checked</span></label>
+      </div>
+    </fieldset>
+    <label class="field" for="question">Question</label>
+    <textarea id="question" rows="3"></textarea>
+    <div id="typed">
+      <details id="typedBox"><summary id="typedLabel">Exact tool inputs (optional)</summary>
+        <textarea id="request" class="code" rows="7" spellcheck="false" aria-label="Exact tool inputs, JSON"></textarea>
+        <p class="hint">With inputs here, the tool runs on exactly these values. Leave empty and the
+          model has to read the inputs from your question.</p>
+      </details>
+    </div>
+    <div class="row">
+      <button class="ask" id="ask">Ask</button>
+      <span class="hint" id="note" role="status" style="margin:0"></span>
+    </div>
+    <div id="exampleBox" hidden>
+      <p class="hint" style="margin-top:16px">Examples</p>
+      <div class="examples" id="examples"></div>
+    </div>
+  </form>
+  <section id="results" aria-live="polite" aria-label="Answers"></section>
+</main>
+<footer>A small research model running on this computer. Do not use its answers for design or safety decisions.</footer>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+// Every server string reaches the page as text (textContent), never as HTML.
+function el(tag, attrs = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  n.append(...kids.filter((k) => k !== null && k !== undefined));
+  return n;
+}
+const mode = () => document.querySelector("input[name=mode]:checked").value;
+const num = (x) => typeof x === "number" ? String(Number(x.toPrecision(6))) : String(x);
+const words = (s) => String(s).replaceAll("_", " ");
+const isObj = (x) => x && typeof x === "object" && !Array.isArray(x);
+let examples = [], maxChars = null;
+
+function typedLabel() {
+  $("typedLabel").textContent = $("request").value.trim() ? "Exact tool inputs (in use)" : "Exact tool inputs (optional)";
+}
+
+function syncMode() {
+  $("typed").hidden = mode() !== "calculate";
+  const mine = examples.filter((e) => e.mode === mode());
+  $("exampleBox").hidden = !mine.length;
+  $("examples").replaceChildren(...mine.map((e) => {
+    const b = el("button", { type: "button" }, e.label);
+    b.onclick = () => {
+      $("question").value = e.question;
+      $("request").value = e.request ? JSON.stringify(e.request, null, 2) : "";
+      typedLabel();
+      $("note").textContent = "";
+      $("question").focus();
+    };
+    return b;
+  }));
+}
+
+function status(r) {
+  const ok = r.validation_status === "ok", fell = r.fallback;
+  if (r.mode === "calculate" && ok) return ["good", "Computed by a verified tool; the explanation matches the result"];
+  if (r.mode === "calculate" && fell) return ["good", "Computed by a verified tool; the model's explanation failed the check, so only the result is shown"];
+  if (r.mode === "grounded" && ok) return ["good", "The wording matches the cited passage; the passage itself may not be the best source"];
+  if (r.mode === "grounded" && fell) return ["warn", "The model's answer failed the source check; showing the best matching passage instead"];
+  if (r.validation_status === "unchecked") return ["warn", "Not checked: the model's own words, which can be wrong"];
+  return ["bad", "No answer: " + words(r.error_code || r.validation_status)];
+}
+
+function streamTable(name, s) {
+  const total = s.total, rows = Object.entries(s.flows).map(([c, f]) => el("tr", {},
+    el("td", {}, c), el("td", {}, num(f)),
+    el("td", {}, s.fractions && c in s.fractions ? Number((100 * s.fractions[c]).toFixed(2)) + "%" : "–")));
+  const kind = s.basis === "mass" ? "Mass %" : s.basis === "molar" ? "Mole %" : "Share";
+  return el("div", { class: "scroll" }, el("table", {}, el("caption", {}, name),
+    el("thead", {}, el("tr", {}, el("th", { scope: "col" }, "Component"),
+      el("th", { scope: "col" }, `Flow (${s.unit})`), el("th", { scope: "col" }, kind))),
+    el("tbody", {}, ...rows, total === undefined ? null
+      : el("tr", { class: "total" }, el("td", {}, "Total"), el("td", {}, num(total)), el("td", {}, "")))));
+}
+
+function toolView(t) {
+  const v = t.value, out = [], rest = {};
+  if (t.status !== "ok" || !isObj(v)) return out;
+  if (typeof v.value === "number") {
+    const unit = String(v.unit || "").replace("delta_", "Δ").replace("degC", "°C").replace("degF", "°F");
+    out.push(el("p", { class: "big" }, num(v.value) + " ",
+      el("small", {}, unit + (v.reference ? ` ${v.reference}` : ""))));
+  }
+  for (const [k, x] of Object.entries(v)) {
+    if (["value", "unit", "reference", "max_relative_residual"].includes(k)) continue;
+    if (isObj(x) && isObj(x.flows)) out.push(streamTable(words(k)[0].toUpperCase() + words(k).slice(1), x));
+    else if (Array.isArray(x) && x.length && x.every((s) => isObj(s) && isObj(s.flows)))
+      x.forEach((s, i) => out.push(streamTable(`Outlet ${i + 1}`, s)));
+    else rest[k] = x;
+  }
+  for (const [k, x] of Object.entries(rest))
+    out.push(el("p", { class: "answer", style: "margin-bottom:8px" }, `${words(k)}: ` + (isObj(x)
+      ? Object.entries(x).map(([a, b]) => `${a} ${isObj(b) ? JSON.stringify(b) : num(b)}`).join(", ")
+      : Array.isArray(x) ? JSON.stringify(x) : num(x))));
+  if (typeof v.max_relative_residual === "number")
+    out.push(el("p", { class: "hint", style: "margin:0 0 10px" },
+      `Balance check: largest relative error ${num(v.max_relative_residual)}`));
+  return out;
+}
+
+// Chunk ids in the answer ("[wiki:ab12:0]") become numbered marks that match the source list.
+function answerView(r) {
+  const p = el("p", { class: "answer" });
+  let rest = r.answer;
+  while (rest) {
+    const hits = r.citations.map((c, i) => [rest.indexOf(`[${c}]`), i, c.length + 2]).filter((h) => h[0] >= 0);
+    if (!hits.length) break;
+    const [at, i, len] = hits.sort((a, b) => a[0] - b[0])[0];
+    p.append(rest.slice(0, at), el("sup", { class: "cite" }, `[${i + 1}]`));
+    rest = rest.slice(at + len);
+  }
+  p.append(rest);
+  return p;
+}
+
+function resultCard(question, r, seconds) {
+  const [cls, text] = status(r);
+  const card = el("article", { class: "card" },
+    el("p", { class: "q" }, question || "Exact tool inputs"), el("p", { class: `status ${cls}` }, text));
+  const tools = r.tool_results.flatMap(toolView);
+  card.append(...tools);
+  // A fallback's text only repeats the tool result already shown as a table.
+  if (!(r.mode === "calculate" && r.fallback && tools.length)) card.append(answerView(r));
+  r.citations.forEach((c, i) => {
+    const p = r.passages.find((x) => x.chunk_id === c);
+    if (p) card.append(el("div", { class: "source" }, el("b", {}, `[${i + 1}] ${p.title || p.source_id}`),
+      ` · ${p.license}`, el("p", {}, p.text)));
+  });
+  const more = [];
+  if (r.detail) more.push(el("pre", {}, "Check: " + r.detail));
+  if (r.model_output) more.push(el("pre", {}, "Model wrote:\n" + r.model_output.replaceAll("<|im_end|>", "")));
+  for (const t of r.tool_results) more.push(el("pre", {}, `Tool ${t.tool_name} returned:\n` + JSON.stringify(t.value, null, 2)));
+  if (more.length) card.append(el("details", {}, el("summary", {}, "What happened behind this answer"), ...more));
+  card.append(el("p", { class: "meta" }, [words(r.mode) + " mode", `${seconds.toFixed(1)} s`,
+    `${r.usage.completion_tokens || 0} tokens written`, r.model_version].join(" · ")));
+  return card;
+}
+
+$("form").onsubmit = async (ev) => {
+  ev.preventDefault();
+  if ($("ask").disabled) return;
+  const body = { mode: mode(), question: $("question").value.trim() };
+  const typed = body.mode === "calculate" ? $("request").value.trim() : "";
+  if (typed) {
+    try { body.request = JSON.parse(typed); } catch (e) {
+      $("note").textContent = "The exact tool inputs are not valid JSON: " + e.message; return;
+    }
+  }
+  if (!body.question && !typed) { $("note").textContent = "Type a question first."; return; }
+  if (maxChars && body.question.length > maxChars) {
+    $("note").textContent = `The question is too long (limit ${maxChars} characters).`; return;
+  }
+  $("ask").disabled = true;
+  const t0 = performance.now();
+  const secs = () => (performance.now() - t0) / 1000;
+  const tick = () => { $("note").textContent = `Working… ${secs().toFixed(0)} s`; };
+  tick();
+  const timer = setInterval(tick, 1000);
+  let note = "";
+  try {
+    const res = await fetch("/v1/answer", { method: "POST",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const r = await res.json();
+    if (res.ok) $("results").prepend(resultCard(body.question, r, secs()));
+    else note = r.error.message;
+  } catch (e) {
+    note = "Could not reach the model server. Check that it is still running, then ask again.";
+  }
+  clearInterval(timer);
+  $("note").textContent = note;
+  $("ask").disabled = false;
+};
+$("request").oninput = typedLabel;
+$("question").onkeydown = (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("form").requestSubmit(); }
+};
+document.querySelectorAll("input[name=mode]").forEach((i) => { i.onchange = () => {
+  $("question").value = $("request").value = $("note").textContent = ""; $("typedBox").open = false; typedLabel(); syncMode();
+}; });
+
+(async () => {
+  syncMode();
+  try {
+    const [info, ex] = await Promise.all(["/model-info", "/examples"].map((u) => fetch(u).then((r) => r.json())));
+    maxChars = info.limits.max_question_chars;
+    const n = info.param_count ? `${(info.param_count / 1e6).toFixed(0)}M-parameter ` : "";
+    $("model").textContent = `${n}chemical engineering language model, pretrained from scratch`
+      + (info.name ? ` · ${info.name}` : "");
+    examples = ex.examples;
+    syncMode();
+  } catch (e) { $("model").textContent = "The model server is not responding. Start it, then reload this page."; }
+})();
+</script>
+</body>
+</html>

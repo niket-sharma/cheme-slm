@@ -1,4 +1,4 @@
-# Local demo: CLI and API (F6-02)
+# Local demo: web page, CLI and API (F6-02)
 
 Everything runs on your machine. The server binds to `127.0.0.1` only (the config loader refuses
 any other host), and nothing is sent anywhere.
@@ -9,6 +9,27 @@ any other host), and nothing is sent anywhere.
 - The release bundle at `artifacts/releases/t1` (F5-02/F5-03) and the retrieval index at
   `artifacts/retrieval/t1` (F6-01: `uv run python -m cheme_slm.retrieval.ingest --config
   configs/application.yaml`, ~20 s). Without the index, `grounded` returns `retrieval_unavailable`.
+
+## Web page
+
+```bash
+uv run python -m cheme_slm.api.main --config configs/api.yaml      # T1 (50M):  http://127.0.0.1:8765
+uv run python -m cheme_slm.api.main --config configs/api_t2.yaml   # T2 (151M): http://127.0.0.1:8766
+```
+
+Open the address in a browser (from Windows too: WSL forwards localhost). The page is served by the
+API below, from one file with no external resources. Pick a mode, type a question or click an
+example (`examples/ui.json`), and press Enter. Each answer shows:
+
+- a status line saying what was checked: computed by a tool, matched to a cited passage, or
+  **not checked** (direct mode);
+- tool results as tables, and the cited passages with title and license;
+- "What happened behind this answer": the check that fired, what the model really wrote when a
+  template replaced it, and the raw tool output.
+
+Several examples send exact tool inputs, so the model only writes the explanation. Clear "Exact
+tool inputs" to make the model read the question and write the tool request itself. T1 and T2 use
+different ports, so both can run at once for a side-by-side comparison.
 
 ## CLI
 
@@ -41,6 +62,8 @@ uv run python -m cheme_slm.api.main --config configs/api.yaml        # http://12
 
 | Endpoint | Returns |
 |---|---|
+| `GET /` | the demo page |
+| `GET /examples` | the page's example questions (`ui_examples` in the config) |
 | `GET /health` | `{"status": "ok"}` |
 | `GET /model-info` | model version, parameter count, generation defaults, modes, retrieval index (chunk count, hash, sources and licenses), limits |
 | `POST /v1/answer` | the full `AnswerResponse` (answer, citations, passages, tool results, validation status, fallback, error code, usage) |

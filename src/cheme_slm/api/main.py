@@ -1,5 +1,8 @@
 """Local HTTP API (F6-02): ``GET /health``, ``GET /model-info``, ``POST /v1/answer``.
 
+``GET /`` serves the demo page (``static/index.html``: one file, no external resources) and
+``GET /examples`` its example questions (``ui_examples`` in the config).
+
 Standard library only (`http.server`), bound to a loopback address (the config loader refuses
 anything else). One model worker thread runs every answer, so generation never runs
 concurrently; at most ``max_pending`` requests wait behind it and further ones get 503. A request
@@ -40,6 +43,15 @@ from cheme_slm.config import ApiConfig, load_api_config, load_application_config
 
 BODY_KEYS = {"mode", "question", "request"}
 OK_STATUSES = {"ok", "unchecked"}
+UI_PAGE = Path(__file__).parent / "static" / "index.html"
+# The page is one inline file that talks only to this server; model and passage text can never
+# load anything else, and no other site can frame it.
+UI_HEADERS = {
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; "
+    "script-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; "
+    "form-action 'none'; frame-ancestors 'none'",
+    "Cache-Control": "no-cache",
+}
 
 
 class Overloaded(RuntimeError):
@@ -103,6 +115,10 @@ class ApiApp:
         self.info = dict(info)
         self.worker = Worker(cfg.max_pending)
         self._log_lock = threading.Lock()
+        self.ui_page = UI_PAGE.read_bytes()
+        self.ui_examples: list[dict] = []
+        if cfg.ui_examples is not None:
+            self.ui_examples = json.loads(Path(cfg.ui_examples).read_text("utf-8"))["examples"]
         Path(cfg.log_path).parent.mkdir(parents=True, exist_ok=True)
 
     def close(self) -> None:
@@ -112,6 +128,9 @@ class ApiApp:
 
     def health(self) -> tuple[int, dict]:
         return 200, {"status": "ok"}
+
+    def examples(self) -> tuple[int, dict]:
+        return 200, {"examples": self.ui_examples}
 
     def model_info(self) -> tuple[int, dict]:
         b, r = self.service.backend, self.service.retriever
@@ -235,7 +254,11 @@ def _body_problem(body: Any) -> str | None:
 
 
 def make_server(app: ApiApp) -> ThreadingHTTPServer:
-    routes_get = {"/health": app.health, "/model-info": app.model_info}
+    routes_get = {
+        "/health": app.health,
+        "/model-info": app.model_info,
+        "/examples": app.examples,
+    }
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "cheme-slm"
@@ -246,14 +269,24 @@ def make_server(app: ApiApp) -> ThreadingHTTPServer:
 
         def _send(self, status: int, body: Mapping[str, Any]) -> None:
             data = json.dumps(body, ensure_ascii=False).encode()
+            self._send_bytes(status, data, "application/json", {})
+
+        def _send_bytes(
+            self, status: int, data: bytes, ctype: str, headers: Mapping[str, str]
+        ) -> None:
             self.send_response(status)
-            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(data)))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            for k, v in headers.items():
+                self.send_header(k, v)
             self.end_headers()
             self.wfile.write(data)
 
         def do_GET(self) -> None:
-            if self.path in routes_get:
+            if self.path == "/":
+                self._send_bytes(200, app.ui_page, "text/html; charset=utf-8", UI_HEADERS)
+            elif self.path in routes_get:
                 self._send(*routes_get[self.path]())
             elif self.path == "/v1/answer":
                 self._send(405, {"error": {"code": "method_not_allowed", "message": "use POST"}})
@@ -261,7 +294,7 @@ def make_server(app: ApiApp) -> ThreadingHTTPServer:
                 self._send(404, {"error": {"code": "not_found", "message": self.path}})
 
         def do_POST(self) -> None:
-            if self.path in routes_get:
+            if self.path == "/" or self.path in routes_get:
                 self._send(405, {"error": {"code": "method_not_allowed", "message": "use GET"}})
                 return
             if self.path != "/v1/answer":
@@ -313,7 +346,8 @@ def main(argv: list[str] | None = None) -> int:
     app = build_app(cfg, device)
     srv = make_server(app)
     host, port = srv.server_address[:2]
-    print(f"cheme-slm API on http://{host}:{port} ({device}); log {cfg.log_path}", flush=True)
+    print(f"cheme-slm demo and API on http://{host}:{port} ({device}); log {cfg.log_path}")
+    print("open that address in a browser; Ctrl+C stops the server", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

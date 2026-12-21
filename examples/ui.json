@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "note": "Example questions shown in the demo UI. Values are illustrative, not plant data. 'request' runs the tool on exact inputs; without it the model must write the tool request itself.",
+  "examples": [
+    {"label": "Mix two streams", "mode": "calculate", "question": "Stream 1 (90 kg/h water, 10 kg/h ethanol) and stream 2 (20 kg/h water, 30 kg/h ethanol) are mixed at steady state. What is the outlet flow and composition?", "request": {"name": "mixer_balance", "arguments": {"basis": "mass", "unit": "kg/h", "inlets": [{"water": 90, "ethanol": 10}, {"water": 20, "ethanol": 30}]}}},
+    {"label": "Split a stream", "mode": "calculate", "question": "A stream of 60 kmol/h toluene and 40 kmol/h xylene is split with 25% going to outlet 1. What are the outlet flows?", "request": {"name": "splitter_balance", "arguments": {"basis": "molar", "unit": "kmol/h", "feed": {"toluene": 60, "xylene": 40}, "fractions": [0.25]}}},
+    {"label": "Reactor conversion", "mode": "calculate", "question": "A feed of 10 mol/s C2H4 and 12 mol/s H2O reacts by C2H4 + H2O -> C2H5OH at 60% conversion of C2H4. What is the outlet?", "request": {"name": "reactor_conversion", "arguments": {"reaction": "C2H4 + H2O -> C2H5OH", "feed": {"C2H4": 10, "H2O": 12}, "unit": "mol/s", "conversion": 0.6, "key": "C2H4"}}},
+    {"label": "Gauge to absolute pressure (model reads the question)", "mode": "calculate", "question": "A gauge reads 250 kPa. Atmospheric pressure is 101.325 kPa. What is the absolute pressure in kPa?"},
+    {"label": "Impossible input", "mode": "calculate", "question": "Mix a stream of 50 kg/h water with a stream of -20 kg/h water.", "request": {"name": "mixer_balance", "arguments": {"basis": "mass", "unit": "kg/h", "inlets": [{"water": 50}, {"water": -20}]}}},
+    {"label": "What is distillation?", "mode": "grounded", "question": "What is distillation?"},
+    {"label": "What is a heat exchanger?", "mode": "grounded", "question": "What is a heat exchanger?"},
+    {"label": "What is a catalyst?", "mode": "grounded", "question": "What is a catalyst?"},
+    {"label": "Material balance", "mode": "direct", "question": "Explain a steady-state material balance."},
+    {"label": "Purpose of a condenser", "mode": "direct", "question": "What does a condenser do in a distillation column?"}
+  ]
+}
