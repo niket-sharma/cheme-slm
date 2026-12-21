@@ -1,5 +1,6 @@
 # ChemE-SLM-151M (T2) on a Google Colab GPU (A100/H100). Identical to configs/t2_151m.yaml
-# (model, schedule, tokens per update, data order) except: micro_batch_size (a larger GPU fits
+# (model, schedule, tokens per update, data order) except: run.fp32_matmul_precision and
+# run.compile (training speed only), micro_batch_size (a larger GPU fits
 # more rows per micro-batch; gradient accumulation shrinks so each update still holds 262,144
 # tokens) and run.budget. notebooks/t2_colab.ipynb sets micro_batch_size / loss_chunk_size from
 # the on-Colab benchmark (reports/t2_colab_perf.md) before training. Guide: docs/colab_t2.md.
@@ -73,3 +74,7 @@ run:
   eval_interval_tokens: 250_000_000
   log_interval_updates: 10
   budget: t2_colab
+  # Colab speed settings (2026-12-21): the first Colab session ran at ~31.9k tok/s on an A100
+  # (~30 h). The loss's FP32 vocab projection ran without TF32 and the blocks ran eager.
+  fp32_matmul_precision: high
+  compile: true

@@ -57,7 +57,7 @@ included. Writing to `/mnt/c/...` makes the folder visible to Windows for the up
 | 3 | Unpack code and shards to the local disk | 2–5 min |
 | 4 | `uv sync --extra cu128` from `uv.lock` | 2–4 min |
 | 5 | Restore the checkpoint and tuned config from Drive (no-op the first time) | 0–2 min |
-| 6 | **Benchmark** (first session only): searches micro-batch sizes, writes the choice into the config, saves `reports/t2_colab_perf.md` and the tuned config to Drive, and prints tokens/s and predicted hours | 10 min |
+| 6 | **Benchmark** (first session only): searches micro-batch sizes, saves the choice to Drive as `tuned_batch.json` along with `reports/t2_colab_perf.md`, and prints tokens/s and predicted hours. Later sessions apply the saved choice to the config | 10 min |
 | 7 | Start `train_until_done.sh` and the Drive sync in the background | — |
 | 8 | **Monitor**: progress, CE, tok/s and ETA every 5 min, until the run finishes | the run |
 | 9 | Final sync and the `scale` gate (T2 must beat T1's held-out CE on every bucket); report to Drive | ~5 min |
@@ -67,7 +67,7 @@ GPU is not the one you expected. Stop and tell me.
 
 **The micro-batch size is always a divisor of 128** (1, 2, 4, 8 or 16), so every update is exactly
 128 rows: the same rows, in the same order, as the laptop config. The tuned config is saved to
-Drive and reused on every later session, so the setting never changes mid-run.
+Drive (`tuned_batch.json`) and reused on every later session, so the setting never changes mid-run.
 
 ## 5. Keeping it alive, and disconnects
 
@@ -85,7 +85,7 @@ Drive and reused on every later session, so the setting never changes mid-run.
 
 From Drive, download `cheme-slm-colab/runs/t2/` (the one `step_*.pt`, `latest`, `metrics.jsonl`,
 `eval.jsonl`, `train.log`, `final_logits.pt`, `gate_scale.json`), `cheme-slm-colab/reports/`
-and `cheme-slm-colab/t2_151m_colab.yaml`. Then:
+and `cheme-slm-colab/tuned_batch.json`. Then:
 
 ```bash
 cd ~/ai/cheme-slm
@@ -93,7 +93,7 @@ mv runs/t2 runs/t2_laptop_aborted          # the stalled laptop attempt (update 
 mkdir -p runs/t2
 cp <downloads>/runs/t2/* runs/t2/
 cp <downloads>/reports/t2.md <downloads>/reports/t2_colab_perf.md reports/
-cp <downloads>/t2_151m_colab.yaml configs/t2_151m_colab.yaml   # the tuned micro-batch size
+# record the micro_batch_size / loss_chunk_size from tuned_batch.json in configs/t2_151m_colab.yaml
 ```
 
 The `scale` gate's reload check compares logits on the same GPU type that recorded them.
@@ -101,12 +101,33 @@ The `scale` gate's reload check compares logits on the same GPU type that record
 kernel numerics, so treat that only as a sanity check. Next comes F8-02 (T2 SFT, bundle and
 re-evaluation) on the laptop.
 
+## 7. Updating the code mid-run (speed settings, 2026-12-21)
+
+The first Colab session ran at about 31.9k tok/s on an A100, an ETA of ~30 h. Two causes: the
+loss's FP32 vocab projection ran without TF32, and the blocks ran eager. `configs/t2_151m_colab.yaml`
+now sets `run.fp32_matmul_precision: high` (TF32 inside training updates only; evaluation and the
+logit fingerprint stay at full FP32) and `run.compile: true` (compiled blocks for training; the
+state_dict is unchanged). The per-micro-batch GPU syncs are also gone. On the laptop, these changes
+raised throughput from 12.8k to 19.0k tok/s with the same first-update loss. The gain on an A100
+should be larger.
+
+To switch a running session to new code:
+
+1. Laptop: commit, then `CODE_ONLY=1 scripts/pack_for_colab.sh /mnt/c/Users/<you>/Downloads/cheme-slm-colab`.
+2. Drive: replace `cheme-slm-colab/cheme-slm-code.tar.gz` with the new file.
+3. Colab: run the **Stop** cell (the last cell). It waits for the next checkpoint, up to 30 min,
+   stops training and syncs to Drive.
+4. **Run all.** Cell 3 unpacks the new code, the checkpoint resumes, and the monitor shows the new
+   tok/s after about 20 updates.
+
 ## Troubleshooting
 
 | Symptom | Fix |
 |---|---|
 | `upload cheme-slm-code.tar.gz to ...` | The folder must be `My Drive/cheme-slm-colab`, or edit `DRIVE_DIR` in cell 1 |
 | `sha256 mismatch` from the loader | The shards upload is corrupted. Compare `sha256sum` of the tar on both sides (`SHA256SUMS`) and upload again |
-| CUDA out of memory | Delete `t2_151m_colab.yaml` on Drive, set `micro_batch_size` lower in the repo config, and Run all |
+| CUDA out of memory | Edit `tuned_batch.json` on Drive to a smaller `micro_batch_size` (a divisor of 128), then Run all |
+| `dubious ownership` from git | Fixed in cell 3 (`--no-same-owner`, `safe.directory`); without it the run's provenance has no git commit and the scale gate fails |
+| Crash right after resume mentioning `inductor`/`compile` | Set `compile: false` in `configs/t2_151m_colab.yaml`, repack with `CODE_ONLY=1`, upload, Run all (TF32 alone still helps) |
 | `training loop has exited` early | Read the last lines of `runs/t2/train.log`. After 3 consecutive crashes the loop stops on purpose |
 | `uv sync` fails on Python version | Run `uv python install 3.12` in a cell, then cell 4 again |

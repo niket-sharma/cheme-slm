@@ -159,8 +159,17 @@ class RunConfig:
     eval_interval_tokens: int
     log_interval_updates: int
     budget: str  # key under `runs:` in configs/budget.yaml, or "smoke"
+    # Speed settings (F8-01 on Colab). Both default to the behaviour every earlier run used, so
+    # older configs and checkpoints are unchanged. They affect training updates only; held-out
+    # evaluation and the logit fingerprint always run eager at full FP32 precision.
+    # "high": FP32 matmuls during training updates may use TF32 (the tied vocab projection in
+    # the loss runs in FP32, which is slow on A100/H100 without it). "highest": no TF32.
+    fp32_matmul_precision: str = "highest"
+    compile: bool = False  # torch.compile each transformer block for training (CUDA only)
 
     def validate(self) -> None:
+        if self.fp32_matmul_precision not in ("highest", "high"):
+            raise ConfigError("run.fp32_matmul_precision must be 'highest' or 'high'")
         if self.checkpoint_interval_minutes <= 0 or self.eval_interval_tokens <= 0:
             raise ConfigError("checkpoint and eval intervals must be positive")
         if self.log_interval_updates <= 0:

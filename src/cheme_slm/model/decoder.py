@@ -51,6 +51,15 @@ class Decoder(nn.Module):
         self.register_buffer("rope_cos", cos, persistent=False)
         self.register_buffer("rope_sin", sin, persistent=False)
         init_weights(self, cfg)
+        # torch.compile'd views of the blocks, used only in training mode (see compile_blocks).
+        # A plain list, so they are not registered submodules and state_dict keys never change.
+        self._compiled_blocks: list[nn.Module] | None = None
+
+    def compile_blocks(self, **compile_kwargs) -> None:
+        """Compile each block for training forwards. Parameters are shared with the eager
+        blocks, so checkpoints are unaffected; eval mode (held-out CE, fingerprint, generation)
+        keeps the eager path."""
+        self._compiled_blocks = [torch.compile(b, **compile_kwargs) for b in self.blocks]
 
     @property
     def output_weight(self) -> torch.Tensor:
@@ -79,7 +88,9 @@ class Decoder(nn.Module):
             raise ValueError("start_pos must equal the cached length")
         x = self.embed(input_ids)
         new_kvs: list[PastKV] = []
-        for i, block in enumerate(self.blocks):
+        use_compiled = self._compiled_blocks is not None and self.training and past_kvs is None
+        blocks = self._compiled_blocks if use_compiled else self.blocks
+        for i, block in enumerate(blocks):
             x, kv = block(
                 x,
                 self.rope_cos,

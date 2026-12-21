@@ -52,11 +52,16 @@ def lm_loss_sums(
     *,
     z_coef: float,
     chunk_size: int | None = None,
+    n_valid: int | None = None,
 ) -> LossSums:
-    """hidden [B, T, d] (any float dtype), weight [V, d], targets [B, T] with IGNORE_INDEX."""
+    """hidden [B, T, d] (any float dtype), weight [V, d], targets [B, T] with IGNORE_INDEX.
+
+    Pass `n_valid` when the caller already knows it (from the CPU batch), to skip a GPU sync.
+    """
     h = hidden.reshape(-1, hidden.shape[-1])
     t = targets.reshape(-1)
-    n_valid = int((t != IGNORE_INDEX).sum().item())
+    if n_valid is None:
+        n_valid = int((t != IGNORE_INDEX).sum().item())
     if chunk_size is None or chunk_size >= h.shape[0]:
         sums = _ce_and_z_sums(h, weight, t, z_coef)
     else:

@@ -81,6 +81,8 @@ class Trainer:
         self.opt = build_optimizer(self.model, cfg.optim, lr=self.current_lr())
         self.metrics = MetricsLogger(run_dir, echo=echo)
         self.use_autocast = device.type == "cuda"
+        if cfg.run.compile and device.type == "cuda":
+            self.model.compile_blocks()
         self._last_ckpt_time = time.time()
         self._t_start = time.time()
         self.last_ce: float | None = None
@@ -114,26 +116,34 @@ class Trainer:
     def accumulate(self, mbs: list[Batch], n_valid: int) -> tuple[float, float]:
         """Backward over all micro-batches with loss divided by the update's valid-token count.
 
-        Returns (mean CE, mean z) over the valid tokens of the update.
+        Returns (mean CE, mean z) over the valid tokens of the update. The sums stay on the
+        device until the end, so the CPU never waits for the GPU inside the loop.
+        `run.fp32_matmul_precision` applies here only, and is restored afterwards.
         """
-        ce_sum = 0.0
-        z_sum = 0.0
-        for b in mbs:
-            ids = b["input_ids"].to(self.device, non_blocking=True)
-            tg = b["targets"].to(self.device, non_blocking=True)
-            with torch.autocast("cuda", dtype=torch.bfloat16, enabled=self.use_autocast):
-                hidden, _ = self.model.hidden_states(ids)
-            sums = lm_loss_sums(
-                hidden,
-                self.model.output_weight,
-                tg,
-                z_coef=self.cfg.optim.z_loss_coef,
-                chunk_size=self.chunk_size,
-            )
-            (sums.total / n_valid).backward()
-            ce_sum += float(sums.ce_sum)
-            z_sum += float(sums.z_sum)
-        return ce_sum / n_valid, z_sum / n_valid
+        ce_sum = torch.zeros((), device=self.device)
+        z_sum = torch.zeros((), device=self.device)
+        prev = torch.get_float32_matmul_precision()
+        torch.set_float32_matmul_precision(self.cfg.run.fp32_matmul_precision)
+        try:
+            for b in mbs:
+                ids = b["input_ids"].to(self.device, non_blocking=True)
+                tg = b["targets"].to(self.device, non_blocking=True)
+                with torch.autocast("cuda", dtype=torch.bfloat16, enabled=self.use_autocast):
+                    hidden, _ = self.model.hidden_states(ids)
+                sums = lm_loss_sums(
+                    hidden,
+                    self.model.output_weight,
+                    tg,
+                    z_coef=self.cfg.optim.z_loss_coef,
+                    chunk_size=self.chunk_size,
+                    n_valid=int(b["valid_mask"].sum()),
+                )
+                (sums.total / n_valid).backward()
+                ce_sum += sums.ce_sum
+                z_sum += sums.z_sum
+        finally:
+            torch.set_float32_matmul_precision(prev)
+        return float(ce_sum) / n_valid, float(z_sum) / n_valid
 
     def step(self) -> dict[str, Any]:
         mbs, n_valid = self.collect_update()
