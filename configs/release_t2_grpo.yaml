@@ -1,0 +1,22 @@
+# F9-01: export the T2 GRPO checkpoint as a release bundle (same decoding defaults as T2 SFT).
+# `uv run python -m cheme_slm.inference.bundle --config configs/release_t2_grpo.yaml`
+name: ChemE-SLM-151M-GRPO
+checkpoint: runs/t2_grpo/step_00000200.pt   # configs/t2_grpo.yaml `updates`
+tokenizer_dir: artifacts/tokenizer
+out_dir: artifacts/releases/t2_grpo
+
+# Greedy, as in the F5-01 dev-benchmark comparison (reports/sft.md). no_repeat_ngram_size from the
+# F5-03 dev probe: 8 breaks number copying (digits are single tokens); 20 is a loop guard only.
+generation:
+  max_new_tokens: 256
+  temperature: 0.0
+  top_k: null
+  top_p: null
+  no_repeat_ngram_size: 20
+
+# Logits for this prompt (rendered as a direct-mode chat prompt) are computed on CPU in float32
+# at export time and stored. Loading in a fresh process must reproduce them within atol; the
+# tolerance allows only for CPU kernel/thread-count reduction-order differences.
+reference:
+  prompt: "Explain a steady-state material balance."
+  atol: 1.0e-4

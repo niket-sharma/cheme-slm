@@ -609,3 +609,87 @@ def load_comparison_config(path: str | Path) -> ComparisonConfig:
     cfg = _build(ComparisonConfig, load_yaml(path), "comparison")
     cfg.validate()
     return cfg
+
+
+# --- F9-01: GRPO with verifiable rewards ----------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class GrpoRewards:
+    """Reward per outcome of the calculate-mode tool turn (`posttrain.grpo.reward`)."""
+
+    correct: float  # the tool ran and its result equals the reference result
+    wrong_result: float  # the tool ran, but its result differs from the reference
+    rejected_call: float  # well-formed call the application rejects (invented input, tool error)
+    no_call: float  # text or a malformed call where a calculation was asked for
+    missing_ok: float  # missing-input prompt: asks for the input (FINAL: missing_data), no call
+    missing_wrong: float  # missing-input prompt: anything else
+
+    def validate(self) -> None:
+        if not (self.correct > self.wrong_result >= self.rejected_call >= self.no_call):
+            raise ConfigError(
+                "grpo.rewards: need correct > wrong_result >= rejected_call >= no_call"
+            )
+        if not self.missing_ok > self.missing_wrong:
+            raise ConfigError("grpo.rewards: need missing_ok > missing_wrong")
+
+
+@dataclass(frozen=True)
+class GrpoConfig:
+    """`posttrain.grpo` (F9-01): GRPO on the calculate-mode tool turn of an SFT checkpoint."""
+
+    name: str
+    base_checkpoint: str  # SFT checkpoint; never modified; also the frozen KL reference
+    tokenizer_dir: str
+    data_dir: str  # build_sft output: prompts come from train.jsonl, evaluation from val.jsonl
+    categories: tuple[str, ...]  # SFT categories used as prompts (calculation, missing_input)
+    run_dir: str
+    report: str
+    dev_benchmark: str  # graded before/after (never the test split)
+    budget: str  # key under `runs:` in configs/budget.yaml
+    seed: int
+    updates: int
+    prompts_per_update: int
+    group_size: int  # completions sampled per prompt
+    max_new_tokens: int  # tool-turn length limit while sampling and in evaluation
+    temperature: float
+    top_p: float | None
+    lr: float
+    warmup_updates: int
+    betas: tuple[float, ...]
+    weight_decay: float
+    grad_clip: float
+    kl_coef: float  # beta for the k3 KL estimate against the frozen SFT model
+    number_rtol: float  # invented-argument check, as in the application's validation
+    result_rtol: float  # tool result vs reference result
+    eval_interval_updates: int
+    checkpoint_interval_updates: int
+    explain_max_new_tokens: int  # second (explanation) turn in the dev benchmark
+    rewards: GrpoRewards
+
+    def validate(self) -> None:
+        if "test" in Path(self.dev_benchmark).name:
+            raise ConfigError("grpo.dev_benchmark must not be the test split")
+        if self.group_size < 2 or self.prompts_per_update < 1 or self.updates < 1:
+            raise ConfigError("grpo: group_size >= 2, prompts_per_update >= 1, updates >= 1")
+        if self.max_new_tokens <= 0 or self.explain_max_new_tokens <= 0:
+            raise ConfigError("grpo: max_new_tokens must be positive")
+        if self.temperature <= 0:
+            raise ConfigError("grpo.temperature must be positive (sampling)")
+        if self.top_p is not None and not 0 < self.top_p <= 1:
+            raise ConfigError("grpo.top_p must be in (0, 1]")
+        if self.lr <= 0 or self.kl_coef < 0 or self.grad_clip <= 0 or self.warmup_updates < 0:
+            raise ConfigError("grpo: lr > 0, kl_coef >= 0, grad_clip > 0, warmup_updates >= 0")
+        if len(self.betas) != 2:
+            raise ConfigError("grpo.betas needs two values")
+        if self.eval_interval_updates <= 0 or self.checkpoint_interval_updates <= 0:
+            raise ConfigError("grpo: eval and checkpoint intervals must be positive")
+        if not set(self.categories) <= {"calculation", "missing_input"} or not self.categories:
+            raise ConfigError("grpo.categories: calculation and/or missing_input")
+        self.rewards.validate()
+
+
+def load_grpo_config(path: str | Path) -> GrpoConfig:
+    cfg = _build(GrpoConfig, load_yaml(path), "grpo")
+    cfg.validate()
+    return cfg

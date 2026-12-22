@@ -1,0 +1,13 @@
+# F9-01: configs/api_t2.yaml serving the T2 GRPO model on its own port.
+# F6-02: local API (`uv run python -m cheme_slm.api.main --config configs/api_t2_grpo.yaml`).
+application: configs/application_t2_grpo.yaml
+host: 127.0.0.1          # loopback only; the loader refuses anything else
+port: 8767
+# A 4000-char question plus a typed request fits comfortably; anything larger is refused unread.
+max_body_bytes: 65536
+# Two greedy turns of <= 256 tokens take ~2-6 s on the laptop GPU and ~20-40 s on CPU.
+timeout_s: 120
+max_pending: 4
+log_path: runs/api/requests_t2_grpo.jsonl
+log_prompts: false       # question/answer text is logged only when explicitly enabled
+ui_examples: examples/ui.json   # example questions on the demo page (GET /)

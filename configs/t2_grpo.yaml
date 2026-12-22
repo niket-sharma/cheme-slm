@@ -1,0 +1,44 @@
+# F9-01: GRPO with verifiable rewards on the T2 SFT model's calculate-mode tool turn.
+#   uv run python -m cheme_slm.posttrain.grpo --config configs/t2_grpo.yaml
+# Resumable: re-running continues from runs/t2_grpo/latest.
+name: t2_grpo
+base_checkpoint: runs/t2_sft/step_00000054.pt   # the F8-02 SFT model (also the KL reference)
+tokenizer_dir: artifacts/tokenizer
+data_dir: artifacts/sft_v2                      # prompts: train.jsonl; held-out: val.jsonl
+categories: [calculation, missing_input]
+run_dir: runs/t2_grpo
+report: reports/t2_grpo.md
+dev_benchmark: evaluation/cheme/dev.jsonl       # graded before/after; never the test split
+budget: t2_grpo
+seed: 1234
+
+updates: 200
+prompts_per_update: 8
+group_size: 8                # spec: G ≈ 8
+max_new_tokens: 160          # reference tool calls are ≤ 140 tokens (p99 131)
+temperature: 1.0
+top_p: null
+
+# Small, constant LR for a full-parameter policy update (no re-tuning on the test split).
+lr: 1.0e-6
+warmup_updates: 10
+betas: [0.9, 0.95]
+weight_decay: 0.0
+grad_clip: 1.0
+kl_coef: 0.04
+
+number_rtol: 1.0e-6          # configs/application*.yaml validation.number_rtol
+result_rtol: 1.0e-4          # tool results are rounded to 6 significant figures
+eval_interval_updates: 25
+checkpoint_interval_updates: 25
+explain_max_new_tokens: 256  # dev benchmark: same limit as reports/t2_sft.md
+
+# The ordering keeps "make a correct call" best and "make no call" worst, so a policy cannot
+# gain by declining every calculation; missing-input prompts reward only asking for the input.
+rewards:
+  correct: 1.0
+  wrong_result: 0.3
+  rejected_call: 0.1
+  no_call: 0.0
+  missing_ok: 1.0
+  missing_wrong: 0.0

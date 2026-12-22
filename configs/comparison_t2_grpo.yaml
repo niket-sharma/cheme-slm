@@ -1,0 +1,82 @@
+# F9-01: configs/comparison_t2.yaml plus the T2 GRPO rows (its base row would repeat t2_base, so
+# only the model and calculate-mode rows). Overwrites the same report files: every row comes from
+# one run on the same items. Needs the t2 and t2_grpo bundles.
+#   uv run python -m cheme_slm.evaluation.application --config configs/comparison_t2_grpo.yaml \
+#       --out reports/comparison.md
+# F7-01: evaluation on the frozen test families, `python -m cheme_slm.evaluation.application`.
+suite: evaluation/cheme
+split: test
+application: configs/application.yaml
+base_run_dir: runs/t1
+base_tokenizer: artifacts/tokenizer
+variants:
+  - id: t2
+    base_run_dir: runs/t2
+    application: configs/application_t2.yaml
+  - id: t2_grpo
+    base_run_dir: runs/t2
+    application: configs/application_t2_grpo.yaml
+
+# Report order. Model capability (base, sft, references) is kept apart from system capability
+# (app_*, tools_only).
+systems:
+  - base
+  - t2_base
+  - smollm-135m
+  - sft
+  - t2_sft
+  - t2_grpo_sft
+  - smollm-135m-instruct
+  - qwen3-0.6b
+  - app_direct
+  - t2_app_direct
+  - app_grounded
+  - t2_app_grounded
+  - app_calculate
+  - t2_app_calculate
+  - t2_grpo_app_calculate
+  - tools_only
+
+# Identical user text for every chat model (our SFT model and the chat references). Base models
+# get the plain "Question: ...\nAnswer:" prompt the F5-01 harness used.
+final_instruction: >-
+  Give a short answer. End with one line "FINAL: <value> <unit>". If the question cannot be
+  answered from the information given, end with "FINAL: missing_data", "FINAL: infeasible" or
+  "FINAL: inconsistent" instead.
+max_new_tokens: 256
+reference_max_new_tokens: 384
+
+# Evaluation only, never trained. Revisions pinned 2026-12-19 from the Hub.
+references:
+  - id: smollm-135m
+    repo: HuggingFaceTB/SmolLM-135M
+    revision: 1d461723eec654e65efdc40cf49301c89c0c92f4
+    kind: base
+    license: apache-2.0
+  - id: smollm-135m-instruct
+    repo: HuggingFaceTB/SmolLM-135M-Instruct
+    revision: b5f4b394abe60fe0e4d666139e57bfce520302a9
+    kind: chat
+    license: apache-2.0
+  - id: qwen3-0.6b
+    repo: Qwen/Qwen3-0.6B
+    revision: c1899de289a04d12100db370d81485cdf75e47ca
+    kind: chat
+    license: apache-2.0
+    enable_thinking: false   # non-thinking mode: same token budget as the others
+
+bootstrap_reps: 2000
+bootstrap_seed: 2026
+ci: 0.95
+failure_examples: 3
+
+# Proxy for retrieval recall: "What is <title>?" for Wikipedia articles in the index; a hit is a
+# top-k passage from that article. Titles favour the title boost, so this is an upper-end proxy.
+retrieval_recall:
+  source: data/split/wikipedia_en_20231101/val.jsonl.zst
+  queries: 300
+  seed: 2026
+  query_template: "What is {title}?"
+
+items_out: runs/eval/comparison_items.jsonl
+json_out: reports/comparison.json
