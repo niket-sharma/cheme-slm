@@ -43,8 +43,8 @@ schedule:
 batch:
   seq_len: 2048
   tokens_per_update: 262_144
-  micro_batch_size: 8      # Colab default for a 40 GB A100; the notebook overwrites it from the benchmark
-  loss_chunk_size: 4096
+  micro_batch_size: 2      # F8-01 run (A100, from the checkpoint's config); the notebook overwrites it from tuned_batch.json
+  loss_chunk_size: null    # F8-01 run: plain CE (~82k tok/s)
 
 data:
   shards_dir: data/shards
