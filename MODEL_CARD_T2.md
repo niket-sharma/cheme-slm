@@ -1,8 +1,7 @@
 ---
 language:
   - en
-license: other
-license_name: not-yet-chosen
+license: apache-2.0
 pipeline_tag: text-generation
 tags:
   - chemical-engineering
@@ -13,9 +12,9 @@ tags:
 
 # ChemE-SLM-151M-SFT
 
-**Status: private research artifact. Every result is provisional.** The training-data license
-sign-off and the human review of the evaluation benchmark are both pending. No license has been
-chosen for these weights yet.
+**Status: research artifact.** The weights are released under Apache-2.0 (see *License and
+attribution*). **The evaluation results are provisional:** the benchmark questions are
+agent-drafted and have not yet had a human review.
 
 A 151M-parameter language model for chemical engineering, **pretrained from random weights**
 on 3.5B tokens and fine-tuned to answer in a chat format and to request verified calculation
@@ -121,6 +120,23 @@ same hardware):
 - Exact-match-only contamination check, a ~120-item benchmark, no document isolation in
   pretraining, 2,048-token context, single-sample greedy evaluation.
 - The code needed to load and run the model is not published.
+
+## License and attribution
+
+The weights, configuration, tokenizer and this card are released under **Apache-2.0**. The
+training data came from these sources, used under their licenses and credited here:
+
+| Source | License |
+|---|---|
+| FineWeb-Edu (HuggingFaceFW), sample-10BT | ODC-By 1.0, plus Common Crawl terms of use |
+| peS2o v2 (AI2 / Semantic Scholar) | ODC-By 1.0 |
+| Wikipedia, English, 2023-11-01 dump (Wikimedia), chemistry-filtered | CC-BY-SA 3.0 |
+| BIGPATENT (Sharma et al., 2019), CPC section C | CC-BY 4.0 |
+| OpenWebMath | ODC-By 1.0, plus Common Crawl terms of use |
+| RDKit, Cantera, Pyomo, IDAES (source and docs) | BSD-3-Clause |
+| CoolProp, thermo, chemicals, fluids, ht (source and docs) | MIT |
+
+The training text is not redistributed here, only the trained weights.
 
 ## Provenance
 

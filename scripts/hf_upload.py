@@ -1,12 +1,12 @@
-"""Upload a release bundle to a **private** Hugging Face model repo.
+"""Upload a release bundle to a Hugging Face model repo (private unless ``--public``).
 
     uv run --with huggingface_hub python scripts/hf_upload.py --repo <user>/ChemE-SLM-151M-SFT
     uv run --with huggingface_hub python scripts/hf_upload.py --repo <user>/ChemE-SLM-151M-SFT --yes
 
-Without ``--yes`` it only lists what would be uploaded. The repo is always created private, and
-the script refuses to upload into an existing repo that is public: making it public is a
-separate, manual decision (after the data-license sign-off and the model-card review). Needs
-``hf auth login`` first.
+Without ``--yes`` it only lists what would be uploaded. By default the repo is created private
+and the script refuses to upload into an existing public repo. ``--public`` creates the repo
+public (or makes an existing one public) after the upload; the owner decided that on 2026-12-22,
+after the data-license sign-off. Needs ``hf auth login`` first.
 
 Uploaded: the bundle's files (weights, config, tokenizer, chat template, generation defaults,
 provenance, reference logits), the model card as README.md, and the evaluation figures under
@@ -49,6 +49,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--card", default="MODEL_CARD_T2.md")
     ap.add_argument("--figures", default="reports/figures")
     ap.add_argument("--yes", action="store_true", help="upload (default: list only)")
+    ap.add_argument("--public", action="store_true", help="make the repo public (default: private)")
     a = ap.parse_args(argv)
     bundle, card, figures = (ROOT / a.bundle, ROOT / a.card, ROOT / a.figures)
     for p in (bundle / "model.safetensors", bundle / "provenance.json", card):
@@ -59,7 +60,8 @@ def main(argv: list[str] | None = None) -> int:
         total = sum(f.stat().st_size for f in files)
         for f in files:
             print(f"  {f.relative_to(tmp)}  ({f.stat().st_size / 1e6:.1f} MB)")
-        print(f"{len(files)} files, {total / 1e6:.0f} MB -> {a.repo} (private)")
+        vis = "public" if a.public else "private"
+        print(f"{len(files)} files, {total / 1e6:.0f} MB -> {a.repo} ({vis})")
         from cheme_slm.inference.bundle import verify_bundle
 
         report = verify_bundle(tmp)
@@ -72,12 +74,17 @@ def main(argv: list[str] | None = None) -> int:
         from huggingface_hub import HfApi
 
         api = HfApi()
-        url = api.create_repo(a.repo, repo_type="model", private=True, exist_ok=True)
-        if not api.model_info(a.repo).private:
-            raise SystemExit(f"{a.repo} exists and is public; refusing to upload")
+        url = api.create_repo(a.repo, repo_type="model", private=not a.public, exist_ok=True)
+        if not a.public and not api.model_info(a.repo).private:
+            raise SystemExit(f"{a.repo} exists and is public; refusing (pass --public)")
         msg = "ChemE-SLM-151M-SFT bundle, model card and figures"
         api.upload_folder(repo_id=a.repo, folder_path=tmp, repo_type="model", commit_message=msg)
-        print(f"uploaded to {url} (private)")
+        if a.public:
+            api.update_repo_settings(a.repo, private=False, repo_type="model")
+        private = api.model_info(a.repo).private
+        if private == a.public:
+            raise SystemExit(f"uploaded, but {a.repo} visibility is private={private}")
+        print(f"uploaded to {url} ({'private' if private else 'public'})")
     return 0
 
 
