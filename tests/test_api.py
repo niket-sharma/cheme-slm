@@ -332,8 +332,9 @@ def test_demo_page_is_self_contained(serve):
     assert call(url, "/", {})[0] == 405
 
 
-def test_demo_examples_are_answerable_requests(serve):
-    url, *_ = serve(ui_examples=str(ROOT / "examples" / "ui.json"))
+@pytest.mark.parametrize("examples", ["ui.json", "ui_t2.json"])
+def test_demo_examples_are_answerable_requests(serve, examples):
+    url, *_ = serve(ui_examples=str(ROOT / "examples" / examples))
     code, r = call(url, "/examples")
     assert code == 200 and {e["mode"] for e in r["examples"]} == {"direct", "grounded", "calculate"}
     for e in r["examples"]:
@@ -342,7 +343,7 @@ def test_demo_examples_are_answerable_requests(serve):
             body = {k: e[k] for k in ("mode", "question", "request")}
             code, a = call(url, "/v1/answer", body)
             assert code == 200
-            want = "infeasible" if e["label"] == "Impossible input" else None
+            want = "infeasible" if e["label"].startswith("Impossible input") else None
             assert a["error_code"] == want, e["label"]
 
 

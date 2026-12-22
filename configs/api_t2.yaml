@@ -10,4 +10,4 @@ timeout_s: 120
 max_pending: 4
 log_path: runs/api/requests_t2.jsonl
 log_prompts: false       # question/answer text is logged only when explicitly enabled
-ui_examples: examples/ui.json   # example questions on the demo page (GET /)
+ui_examples: examples/ui_t2.json   # checked with the T2 model (2026-12-22): every example answers correctly

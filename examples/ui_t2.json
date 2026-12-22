@@ -1,0 +1,124 @@
+{
+  "examples": [
+    {
+      "label": "Gauge to absolute pressure",
+      "mode": "calculate",
+      "question": "A pressure gauge on a tank reads 250 kPa. The local atmospheric pressure is 101.325 kPa. What is the absolute pressure?"
+    },
+    {
+      "label": "Absolute to gauge pressure",
+      "mode": "calculate",
+      "question": "A vessel is at 450 kPa absolute and the local atmospheric pressure is 100 kPa. What does its pressure gauge read?"
+    },
+    {
+      "label": "Convert a temperature",
+      "mode": "calculate",
+      "question": "Convert 350 °F to °C."
+    },
+    {
+      "label": "Molar mass",
+      "mode": "calculate",
+      "question": "What is the molar mass of CaCO3?"
+    },
+    {
+      "label": "Limiting reactant",
+      "mode": "calculate",
+      "question": "For N2 + 3 H2 -> 2 NH3, a feed contains 28 mol N2 and 60 mol H2. Which reactant is limiting?"
+    },
+    {
+      "label": "Missing input: asks instead of guessing",
+      "mode": "calculate",
+      "question": "A storage tank is at 385 kPa absolute. What will its gauge read?"
+    },
+    {
+      "label": "Missing input: no conversion given",
+      "mode": "calculate",
+      "question": "A reactor carries out A -> B with a feed of 50 kmol/h of pure A. What is the outlet flow of B?"
+    },
+    {
+      "label": "Reactor conversion (typed request)",
+      "mode": "calculate",
+      "question": "A feed of 10 mol/s C2H4 and 12 mol/s H2O reacts by C2H4 + H2O -> C2H5OH at 60% conversion of C2H4. What is the outlet?",
+      "request": {
+        "name": "reactor_conversion",
+        "arguments": {
+          "reaction": "C2H4 + H2O -> C2H5OH",
+          "feed": {
+            "C2H4": 10,
+            "H2O": 12
+          },
+          "unit": "mol/s",
+          "conversion": 0.6,
+          "key": "C2H4"
+        }
+      }
+    },
+    {
+      "label": "Mix two streams (typed request)",
+      "mode": "calculate",
+      "question": "Stream 1 (90 kg/h water, 10 kg/h ethanol) and stream 2 (20 kg/h water, 30 kg/h ethanol) are mixed at steady state. What is the outlet flow and composition?",
+      "request": {
+        "name": "mixer_balance",
+        "arguments": {
+          "basis": "mass",
+          "unit": "kg/h",
+          "inlets": [
+            {
+              "water": 90,
+              "ethanol": 10
+            },
+            {
+              "water": 20,
+              "ethanol": 30
+            }
+          ]
+        }
+      }
+    },
+    {
+      "label": "Impossible input is rejected",
+      "mode": "calculate",
+      "question": "Mix a stream of 50 kg/h water with a stream of -20 kg/h water.",
+      "request": {
+        "name": "mixer_balance",
+        "arguments": {
+          "basis": "mass",
+          "unit": "kg/h",
+          "inlets": [
+            {
+              "water": 50
+            },
+            {
+              "water": -20
+            }
+          ]
+        }
+      }
+    },
+    {
+      "label": "Distillation column",
+      "mode": "grounded",
+      "question": "What is a distillation column?"
+    },
+    {
+      "label": "Steady-state material balance",
+      "mode": "direct",
+      "question": "Explain a steady-state material balance."
+    },
+    {
+      "label": "Gauge vs absolute pressure",
+      "mode": "direct",
+      "question": "What is the difference between gauge and absolute pressure?"
+    },
+    {
+      "label": "Limiting reactant (concept)",
+      "mode": "direct",
+      "question": "What is a limiting reactant?"
+    },
+    {
+      "label": "Refuses to invent plant data",
+      "mode": "direct",
+      "question": "What was the outlet temperature of reactor R-101 yesterday?"
+    }
+  ]
+}

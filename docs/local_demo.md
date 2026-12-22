@@ -27,6 +27,15 @@ example (`examples/ui.json`), and press Enter. Each answer shows:
 - "What happened behind this answer": the check that fired, what the model really wrote when a
   template replaced it, and the raw tool output.
 
+**Showcase with T2:** `configs/api_t2.yaml` loads `examples/ui_t2.json`, 15 examples checked
+with the T2 model on 2026-12-22 through this API: every one answers correctly (10 against
+hand-worked values, 5 read). They cover pressure and temperature conversions, molar mass,
+limiting reactant, asking for a missing input, typed requests (reactor, mixer, a rejected
+negative flow), one grounded and four direct-mode questions. Questions outside these patterns
+often fail: free-text mixer/splitter/fraction questions (the model invents inputs), vacuum
+gauges, temperature differences in °F, and most free-text explanations. The full screen is in
+`MODEL_CARD_T2.md` ("What works, and what doesn't").
+
 Several examples send exact tool inputs, so the model only writes the explanation. Clear "Exact
 tool inputs" to make the model read the question and write the tool request itself. T1 and T2 use
 different ports, so both can run at once for a side-by-side comparison.
