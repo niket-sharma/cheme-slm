@@ -4,6 +4,8 @@ Reinforcement learning on top of the T2 SFT model, for the one turn where it fai
 first calculate-mode turn, where it must either request an allowlisted tool with the user's
 numbers or ask for a missing input.
 
+**Result (2026-12-22): no gain; the SFT model stays the T2 release.** See "Results" below.
+
 ```bash
 scripts/f9_01.sh     # GRPO (resumable) -> bundle -> fresh-process verify -> comparison report
 uv run python -m cheme_slm.api.main --config configs/api_t2_grpo.yaml   # demo: http://127.0.0.1:8767
@@ -51,3 +53,23 @@ LoRA): the 151M policy, its optimizer state and the reference fit in 8 GB.
   frozen test split appears only in `reports/comparison.md`.
 - Watch `declined` on calculation prompts and `called_tool` on missing-input prompts: a policy
   gaming the reward mix would raise one of them.
+
+## Results (2026-12-22)
+
+| | SFT (start) | GRPO, LR 1e-6 | GRPO, LR 5e-6 |
+|---|---:|---:|---:|
+| Held-out calculations correct (of 73, greedy) | 64 | 63 | 62 |
+| … rejected for an invented input | 4 | 6 | 7 |
+| Held-out missing-input asked (of 19) | 19 | 19 | 19 |
+| Dev benchmark correct (of 52, both turns) | 13 | 12 | 9 |
+| Sampled reward, first → last 40 updates | — | 0.73 → 0.80 | — → 0.84 (last 10) |
+| KL to SFT at the end | 0 | ~0.004 | ~0.016 |
+
+Reports: `reports/t2_grpo.md`, `reports/t2_grpo_lr5e-6.md`. Sampling got more reliable, but greedy
+answers did not improve: the SFT model is already ~88% right on template-worded prompts (30% of
+groups had one reward value and taught nothing), and the benchmark's failures come from wording
+the SFT templates lack, which RL on those templates never sees. The larger LR moved the policy
+more and mostly added invented inputs. No reward gaming showed up (no declines on calculation
+prompts, no calls on missing-input prompts). The test split was not used to choose anything, and
+no GRPO bundle or comparison rows were made. Ideas if this is picked up again: prompts with
+varied wording (paraphrased, not dev items), a reward for the explanation turn, more tools.
