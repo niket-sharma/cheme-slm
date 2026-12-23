@@ -40,6 +40,13 @@ Several examples send exact tool inputs, so the model only writes the explanatio
 tool inputs" to make the model read the question and write the tool request itself. T1 and T2 use
 different ports, so both can run at once for a side-by-side comparison.
 
+## Notebook (download from Hugging Face)
+
+`notebooks/t2_inference.ipynb` downloads the public model `niket-sharma/ChemE-SLM-151M-SFT` to
+`artifacts/hf/`, verifies it (checksums plus reference logits), loads it with
+`configs/application_t2.yaml`, and asks the checked questions in every mode. It needs this
+project's code: `uv run --with jupyter jupyter lab notebooks/t2_inference.ipynb`.
+
 ## CLI
 
 ```bash
